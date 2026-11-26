@@ -1,0 +1,157 @@
+# tawatur
+
+> **باختصار:** طبقة تحكّم فوق أي LLM. النموذج يقترح تصميم، لكن الكود هو الذي يقرّر هل يُسلَّم أم لا. لا يوجد "trusted model" هنا: النموذج مصدر اقتراحات فقط.
+
+`tawatur` is a deterministic-probabilistic **cognitive middleware layer** for UI code. It sits above any base LLM and governs its output through the Al-Mujtahid mathematical control equation.
+
+It is **not** a prompt wrapper. No system message is asked to "please avoid bad design." The judgement happens in code: a lattice grade, a statistical safety bound, an anti-slop catalogue, an evidence store, an objective function, and a fallback gate.
+
+The two claims it exists to prove:
+
+1. The canonical AI-slop artifact (violet gradient + Inter + centred glass card + three-card grid) is graded `BOT`, marked catastrophic, and **never selected**.
+2. A design derived from a non-web reference and rendered from its tokens is graded `Y`, **selected**, and still verifies when produced by the full run and the CLI.
+
+---
+
+## Install
+
+Python 3.10+. The core is standard-library only.
+
+```bash
+pip install -e .
+```
+
+Optional real-browser measurement (never required for the tests):
+
+```bash
+pip install -e ".[browser]"
+playwright install chromium
+```
+
+No API key is needed. Offline runs use the deterministic renderer.
+
+---
+
+## Quick start
+
+```bash
+python -m tawatur --prompt "a calm dashboard for on-call engineers"
+python -m tawatur --prompt "a calm dashboard for on-call engineers" --json
+python -m tawatur --prompt "..." --out report.md --save-code delivered.html
+```
+
+Or from Python:
+
+```python
+from tawatur.engine import TawaturEngine
+
+result = TawaturEngine().run("a calm dashboard for on-call engineers")
+print(result.decision.kind)          # select
+print(result.delivered.grade.symbol) # Y
+print(result.report())
+```
+
+`result.report()` prints the whole chain: essence, named accidents, qiyas reference, candidate table, decision ledger, and fixed-point claim grades.
+
+---
+
+## The pipeline
+
+```text
+prompt
+  -> decompose     essence | accidents        (abstractor.py)
+  -> qiyas         non-web reference -> tokens (qiyas_memory.py)
+  -> generate      one artifact per direction  (generator.py)
+  -> verify        grade, rho_lcb, Cat(a)      (verifier.py)
+  -> decide        select | explore | fallback | ask (controller.py)
+  -> report        human-readable ledger       (engine.py / cli.py)
+```
+
+The base LLM is pluggable through `BaseLLMAdapter`. `ScriptedAdapter`, `OpenAIAdapter`, and `AnthropicAdapter` ship in `llm_adapter.py`. If no adapter is available, the engine silently falls back to `TokenTemplateGenerator`, so the control layer can be tested without a network.
+
+---
+
+## The control equation
+
+```text
+a* = argmin J(a)                         if F is non-empty
+   = argmax EVOI(e)                      if F is empty and EVOI* > 0
+   = a_fb                                otherwise
+```
+
+- `F` = designs whose grade clears the stakes floor, whose safety lower bound clears `epsilon`, and which are either not catastrophic or safe by construction.
+- `J(a)` = `cost / budget + gamma * complexity_loss(a)`.
+- `EVOI(e)` = `p_feasible * expected_utility - cost(e)`.
+- `a_fb` = the minimal safe page, or a clarifying question when stakes are high and the request is under-specified.
+
+The controller **never relaxes a constraint** to make `F` non-empty. An empty `F` is information: buy a new direction or ask a question.
+
+### Grades
+
+```text
+BOT < QY < Z < Y
+```
+
+`Y` is the only deliverable grade. `compute_lfp_grade()` evaluates claims by least fixed point; `check_mutawatir()` checks whether a claim chain is recursively sound.
+
+### Safety bound
+
+`rho_lcb` is a Clopper-Pearson lower confidence bound with Bonferroni-corrected alpha, computed in pure Python (`numerics/stats.py`). The verifier distinguishes:
+
+- **measured** assertions (optional Playwright backend), and
+- **proven-by-construction** assertions (structural CSS proof).
+
+Structural proof counts as `Y`, which is why the offline core still works.
+
+`epsilon` is stakes-dependent: LOW 0.55, MEDIUM 0.70, HIGH 0.82, CRITICAL 0.90. At `n=35`, the maximum achievable LCB is 0.918, so an unreachable policy is reported as a **configuration error**, not blamed on the design.
+
+---
+
+## Deliverable contracts
+
+| Module | Contract |
+|---|---|
+| `tawatur/lattice.py` | `Grade`, `compute_lfp_grade()`, `check_mutawatir()` |
+| `tawatur/abstractor.py` | `EssenceAccidentDecomposer.decompose(prompt) -> (Essence, Accidents)` |
+| `tawatur/qiyas_memory.py` | `IsnadMemoryStore`, `find_cross_domain_analogy(essence) -> DesignTokens | None` |
+| `tawatur/verifier.py` | `BurhanVerifier.verify(ui_code, essence) -> VerifyResult(rho_lcb, is_catastrophic, grade)` |
+| `tawatur/controller.py` | `MujtahidUIController.decide(state) -> Decision`, `compute_evoi()`, `safe_fallback()` |
+| `tawatur/llm_adapter.py` | `BaseLLMAdapter` ABC + Scripted / OpenAI / Anthropic adapters |
+| `tawatur/engine.py` | `TawaturEngine.run()` and `.evaluate()` |
+| `tawatur/cli.py` | `python -m tawatur --prompt "..."` |
+
+`VerifyResult` is iterable: `rho_lcb, is_catastrophic, grade = verifier.verify(...)`.
+
+---
+
+## Tests
+
+```bash
+python -m pytest
+```
+
+Current result: **216 passed**. The suite includes the two integration proofs in `tests/test_integration.py`:
+
+- `test_slop_artifact_is_bot_and_catastrophic`
+- `test_engine_never_selects_slop_even_when_it_is_free`
+- `test_full_run_selects_a_verified_candidate_and_reports_it`
+- `test_cli_json_reports_the_selected_decision`
+
+Run a single file with `python -m pytest tests/test_verifier.py`.
+
+---
+
+## Boundaries
+
+- No live ERP/accounting integrations, no write-back, no certification, no allowability verdict. This layer governs *UI code quality*, not accounting or legal conclusions.
+- The anti-slop catalogue is a named, editable list (`catalogue.py`), not a claim about every possible bad design.
+- A single-cause essence returns `None` from `find_cross_domain_analogy()` by design: there is not enough cause structure to derive an analogy safely. Use three or more causes for a positive match.
+- Customer prompts and generated code are not used to train any model.
+
+See `docs/2026-11-26-tawatur-design.md` for the reasoning behind the constants and gates.
+
+---
+
+## License
+
+MIT. See `LICENSE`.

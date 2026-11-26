@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tawatur"
+version = "0.1.0"
+description = "Cognitive middleware layer that governs LLM-generated UI with a graded epistemic lattice"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "tawatur" }]
+keywords = ["llm", "ui", "ux", "wcag", "middleware", "design-tokens", "anti-slop"]
+
+# Core has ZERO runtime dependencies by design: the verifier must be able to
+# prove things without a browser, a network, or a model.
+dependencies = []
+
+[project.optional-dependencies]
+browser = ["playwright>=1.44"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+tawatur = "tawatur.cli:main"
+
+[tool.setuptools]
+packages = ["tawatur", "tawatur.numerics", "tawatur.checks"]
+
+[tool.setuptools.package-data]
+tawatur = ["data/*.json", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error::DeprecationWarning"]
