@@ -95,12 +95,12 @@ class StakesPolicy:
 def stakes_policy(stakes: Stakes, *, epsilon: float | None = None) -> StakesPolicy:
     """Per-stakes safety policy.
 
-    ``epsilon`` is the minimum acceptable Clopper-Pearson lower bound on the
-    artifact's safety.  The ladder below is calibrated against what is
-    *reachable*: with ``n`` assertions the ceiling is ``alpha ** (1/n)``, so at
-    a typical ``n = 35`` the maximum possible bound is 0.918.  An epsilon
-    above the ceiling would reject even a perfect artifact, forever, which is
-    the most expensive possible way to be careful.
+    ``epsilon`` is the minimum acceptable lower bound on the artifact's
+    safety.  The ladder below is calibrated against what is *reachable*: at
+    a typical ``n = 35`` the ceiling is about 0.918 (Clopper-Pearson) or 0.920
+    (Bayesian beta with a uniform prior).  An epsilon above the ceiling would
+    reject even a perfect artifact, forever, which is the most expensive
+    possible way to be careful.
 
     What each level tolerates at ``n = 35``:
 
@@ -213,10 +213,18 @@ class Essence:
     forbidden: tuple[str, ...] = ()
     source: Literal["llm", "heuristic", "merged"] = "llm"
     confidence: float = 1.0
+    #: Explicit style permissions.  These exempt only the matching anti-slop
+    #: rules; they never turn a failed proof into a pass.
+    allow_symmetry: bool = False
+    allowed_hue_ranges: tuple[tuple[float, float], ...] = ()
+    domain_tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.statement.strip():
             raise ValueError("essence.statement must be non-empty")
+        for low, high in self.allowed_hue_ranges:
+            if not 0.0 <= low <= high <= 360.0:
+                raise ValueError("allowed_hue_ranges must be ordered pairs in [0, 360]")
 
     @property
     def ambiguity(self) -> float:

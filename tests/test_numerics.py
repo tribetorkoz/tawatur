@@ -29,6 +29,7 @@ from tawatur.numerics.stats import (
     assertions_needed,
     beta_ppf,
     bonferroni_alpha,
+    beta_binomial_lower,
     clopper_pearson_lower,
     clopper_pearson_upper,
     max_achievable_lcb,
@@ -175,6 +176,33 @@ def test_clopper_pearson_upper_complements_lower():
     lower = clopper_pearson_lower(33, 35, 0.05)
     upper = clopper_pearson_upper(2, 35, 0.05)
     assert lower == pytest.approx(1.0 - upper, abs=1e-9)
+
+
+def test_beta_binomial_lower_all_pass_uses_the_posterior_alpha():
+    """Uniform prior: 6/6 has posterior Beta(7, 1), whose lower q is q**(1/7)."""
+    for n in (6, 10, 35):
+        assert beta_binomial_lower(n, n, 0.05) == pytest.approx(0.05 ** (1 / (n + 1)), abs=1e-9)
+
+
+def test_beta_binomial_lower_small_sample_does_not_over_reject():
+    """6/6 clears 0.65 under the Bayesian bound, but not under Clopper-Pearson."""
+    lower = beta_binomial_lower(6, 6, 0.05)
+    assert lower == pytest.approx(0.652, abs=0.002)
+    assert lower >= 0.65
+    assert clopper_pearson_lower(6, 6, 0.05) < 0.65
+
+
+def test_beta_binomial_lower_edges_and_prior():
+    assert beta_binomial_lower(0, 10, 0.05) == 0.0
+    assert beta_binomial_lower(5, 0, 0.05) == 0.0
+    jeffreys = beta_binomial_lower(6, 6, 0.05, prior_alpha=0.5, prior_beta=0.5)
+    uniform = beta_binomial_lower(6, 6, 0.05)
+    assert 0.0 < uniform < jeffreys < 1.0
+
+
+def test_beta_binomial_lower_is_monotone_in_successes():
+    values = [beta_binomial_lower(k, 20, 0.05) for k in range(0, 21, 4)]
+    assert values == sorted(values)
 
 
 def test_wilson_lower_is_below_the_point_estimate():

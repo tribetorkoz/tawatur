@@ -153,6 +153,19 @@ DECOMPOSITION_SCHEMA: Mapping[str, Any] = {
                 "stakes": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
                 "illah": {"type": "array", "items": {"type": "string"}},
                 "forbidden": {"type": "array", "items": {"type": "string"}},
+                # Narrow, explicit permissions.  A model must not smuggle a
+                # generic violet gradient in by calling it "medical".
+                "allow_symmetry": {"type": "boolean"},
+                "allowed_hue_ranges": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                    },
+                },
+                "domain_tags": {"type": "array", "items": {"type": "string"}},
             },
         },
         "accidents": {
@@ -189,6 +202,12 @@ ESSENCE (E) -- non-negotiable. Extract:
     Pick the 3-6 attributes that actually explain why this interface must be
     shaped the way it must. Do not pick attributes that merely sound nice.
   - forbidden: anything the requester explicitly ruled out
+  - allow_symmetry: true only if the requester explicitly asked for a
+    symmetric/centred layout. Symmetry is otherwise a catalogue cliche.
+  - allowed_hue_ranges: hue windows in degrees the requester explicitly
+    asked for (e.g. [[100, 140]] for a green palette). Never infer these.
+  - domain_tags: domain names that explain required shape, from
+    "medical", "banking", "dashboard". A domain tag does NOT permit a hue.
 
 ACCIDENTS (A) -- disposable surface, to be blacklisted:
   - surface_cliches: the specific generic things this request would produce
@@ -346,6 +365,14 @@ class EssenceAccidentDecomposer:
             warnings.append("no illah attribute could be inferred; using restraint+functional_clarity")
             attributes = frozenset({"restraint", "functional_clarity"})
 
+        allowed_ranges: list[tuple[float, float]] = []
+        for pair in raw.get("allowed_hue_ranges") or ():
+            if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                try:
+                    allowed_ranges.append((float(pair[0]), float(pair[1])))
+                except (TypeError, ValueError):
+                    warnings.append(f"ignored malformed hue range {pair!r}")
+
         return Essence(
             statement=statement,
             functional_constraints=constraints,
@@ -355,6 +382,9 @@ class EssenceAccidentDecomposer:
             illah=Illah(frozenset(attributes), rationale="model-declared effective causes"),
             audience=audience,
             forbidden=forbidden,
+            allow_symmetry=bool(raw.get("allow_symmetry", False)),
+            allowed_hue_ranges=tuple(allowed_ranges),
+            domain_tags=_as_str_tuple(raw.get("domain_tags")),
             source="llm",
             confidence=0.85,
         )
@@ -389,6 +419,9 @@ class EssenceAccidentDecomposer:
             illah=infer_illah(prompt),
             audience=_extract_audience(prompt),
             forbidden=_extract_forbidden(prompt),
+            allow_symmetry=_infer_allows_symmetry(prompt),
+            allowed_hue_ranges=_infer_allowed_hue_ranges(prompt),
+            domain_tags=_infer_domain_tags(prompt),
             source="heuristic",
             confidence=0.45,
         )
@@ -449,6 +482,61 @@ def infer_domain(prompt: str) -> str:
         if any(k in lowered for k in keywords):
             return domain
     return "generic"
+
+
+#: Tags that explain a required *shape* and therefore permit symmetry rules.
+#: They never permit a hue -- a domain is not a palette.
+_DOMAIN_TAG_TRIGGERS: dict[str, tuple[str, ...]] = {
+    "medical": ("medical", "clinical", "patient", "healthcare", "health"),
+    "banking": ("banking", "bank", "finance", "payment", "ledger", "trading"),
+    "dashboard": ("dashboard", "control panel", "workbench", "ops console"),
+}
+
+_SYMMETRY_TRIGGERS = (
+    "symmetric",
+    "symmetry",
+    "centered layout",
+    "centred layout",
+    "balanced layout",
+)
+
+#: Explicit colour requests, mapped to approximate hue windows in degrees.
+_HUE_TRIGGERS: dict[str, tuple[float, float]] = {
+    "red": (0.0, 20.0),
+    "orange": (20.0, 45.0),
+    "amber": (35.0, 60.0),
+    "yellow": (45.0, 70.0),
+    "green": (100.0, 140.0),
+    "emerald": (140.0, 170.0),
+    "teal": (170.0, 200.0),
+    "blue": (200.0, 250.0),
+    "violet": (250.0, 290.0),
+    "purple": (270.0, 300.0),
+    "fuchsia": (290.0, 330.0),
+}
+
+
+def _infer_domain_tags(prompt: str) -> tuple[str, ...]:
+    lowered = prompt.lower()
+    return tuple(
+        tag
+        for tag, keywords in _DOMAIN_TAG_TRIGGERS.items()
+        if any(keyword in lowered for keyword in keywords)
+    )
+
+
+def _infer_allows_symmetry(prompt: str) -> bool:
+    lowered = prompt.lower()
+    return any(keyword in lowered for keyword in _SYMMETRY_TRIGGERS)
+
+
+def _infer_allowed_hue_ranges(prompt: str) -> tuple[tuple[float, float], ...]:
+    lowered = prompt.lower()
+    ranges: list[tuple[float, float]] = []
+    for word, window in _HUE_TRIGGERS.items():
+        if re.search(rf"\b{word}\b", lowered) and window not in ranges:
+            ranges.append(window)
+    return tuple(ranges)
 
 
 def _as_str_tuple(value: Any) -> tuple[str, ...]:

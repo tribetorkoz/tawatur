@@ -12,7 +12,7 @@ threshold on its own, while a single stray rounded corner does not.
 
 from __future__ import annotations
 
-from .types import Accidents, BannedPattern
+from .types import Accidents, BannedPattern, Essence
 
 __all__ = [
     "BASELINE_PATTERNS",
@@ -20,6 +20,7 @@ __all__ = [
     "BANNED_FONTS",
     "BANNED_HUE_RANGES",
     "SLOP_CATASTROPHE_THRESHOLD",
+    "essence_exempted_slop_ids",
 ]
 
 #: Aggregate slop score at or above which an artifact is catastrophic
@@ -48,6 +49,55 @@ BANNED_FONTS: tuple[str, ...] = (
 
 #: Hue windows (degrees) that read as "generic SaaS": violet through fuchsia.
 BANNED_HUE_RANGES: tuple[tuple[float, float], ...] = ((250.0, 300.0), (300.0, 330.0))
+
+#: Rules a domain may explicitly require.  IDs match ``triggered_ids``: raw
+#: pattern ids for catalogue regexes, un-prefixed ids for programmatic checks.
+_HUE_STYLE_IDS = frozenset(
+    {"violet-saas-hex", "gradient-hue", "neon-glow"}
+)
+_SYMMETRY_STYLE_IDS = frozenset(
+    {"centered-card", "card-trio", "three-column-feature-grid"}
+)
+#: A domain tag explains *shape*, not palette.  A medical dashboard may need
+#: a symmetric grid; it does not thereby ask for violet or neon.
+_DOMAIN_STYLE_EXEMPTIONS: dict[str, frozenset[str]] = {
+    "medical": _SYMMETRY_STYLE_IDS,
+    "banking": _SYMMETRY_STYLE_IDS,
+    "dashboard": _SYMMETRY_STYLE_IDS,
+}
+
+
+def essence_exempted_slop_ids(
+    essence: Essence | None,
+    *,
+    banned_hue_ranges: tuple[tuple[float, float], ...] = BANNED_HUE_RANGES,
+) -> frozenset[str]:
+    """Slop rule ids an essence explicitly permits.
+
+    An exemption is narrow: it logs the hit as ``info`` and removes it from the
+    active slop score.  It never exempts a proof, only an accident catalogue
+    rule whose style the requester actually asked for.
+
+    A hue permission is range-aware.  Allowing green (100-140 degrees) must
+    not silently permit the violet/fuchsia windows (250-330 degrees).  The
+    allowed window has to overlap a banned window before a hue rule is
+    excused.
+    """
+    if essence is None:
+        return frozenset()
+
+    exempted: set[str] = set()
+    if essence.allow_symmetry:
+        exempted |= _SYMMETRY_STYLE_IDS
+    if any(
+        max(low, banned_low) <= min(high, banned_high)
+        for low, high in essence.allowed_hue_ranges
+        for banned_low, banned_high in banned_hue_ranges
+    ):
+        exempted |= _HUE_STYLE_IDS
+    for tag in essence.domain_tags:
+        exempted |= _DOMAIN_STYLE_EXEMPTIONS.get(tag.strip().lower(), frozenset())
+    return frozenset(exempted)
 
 
 BASELINE_PATTERNS: tuple[BannedPattern, ...] = (

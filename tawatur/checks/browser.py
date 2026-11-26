@@ -13,19 +13,26 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Sequence
+from typing import Any, Mapping, Sequence
 
 __all__ = [
     "BrowserUnavailable",
     "ViewportMeasurement",
     "RenderedTextPair",
     "TapTarget",
+    "ViewportStyles",
+    "collect_viewport_styles",
     "BrowserMeasurements",
     "BrowserVerifier",
+    "DEFAULT_VIEWPORTS",
+    "EXTERNAL_CSS_VIEWPORTS",
     "playwright_available",
 ]
 
 DEFAULT_VIEWPORTS: tuple[tuple[int, int], ...] = ((375, 812), (768, 1024), (1440, 900))
+#: Runtime CSS (Tailwind/CSS-in-JS) cannot be judged from static source, so
+#: the browser is asked for the two widths that matter for the promotion gate.
+EXTERNAL_CSS_VIEWPORTS: tuple[tuple[int, int], ...] = ((375, 812), (1280, 800))
 
 
 class BrowserUnavailable(RuntimeError):
@@ -61,6 +68,7 @@ class RenderedTextPair:
     color: str
     background: str
     background_from: str
+    font_family: str
     font_size_px: float
     font_weight: int
 
@@ -82,12 +90,60 @@ class TapTarget:
 
 
 @dataclass(frozen=True, slots=True)
+class ViewportStyles:
+    """Computed styles at one width.
+
+    Runtime CSS can differ per breakpoint.  Keeping the styles alongside the
+    overflow measurement means "the page passed at 375px" cannot be quietly
+    Generalised to 1280px.
+    """
+
+    width: int
+    text_pairs: tuple[RenderedTextPair, ...]
+    tap_targets: tuple[TapTarget, ...]
+    background_images: tuple[str, ...] = ()
+
+
+def collect_viewport_styles(
+    data: Mapping[str, Any], width: int
+) -> ViewportStyles:
+    """Convert the JS measurement payload for one viewport into typed data."""
+
+    def pair(raw: Mapping[str, Any]) -> RenderedTextPair:
+        return RenderedTextPair(
+            selector=str(raw["selector"]),
+            text=str(raw["text"]),
+            color=str(raw["color"]),
+            background=str(raw["background"]),
+            background_from=str(raw["background_from"]),
+            font_family=str(raw["font_family"]),
+            font_size_px=float(raw["font_size_px"]),
+            font_weight=int(raw["font_weight"]),
+        )
+
+    return ViewportStyles(
+        width=int(width),
+        text_pairs=tuple(pair(p) for p in data.get("textPairs", ())),
+        tap_targets=tuple(
+            TapTarget(
+                selector=str(t["selector"]),
+                width=float(t["width"]),
+                height=float(t["height"]),
+            )
+            for t in data.get("tapTargets", ())
+        ),
+        background_images=tuple(str(v) for v in data.get("backgroundImages", ())),
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class BrowserMeasurements:
     viewports: tuple[ViewportMeasurement, ...]
     text_pairs: tuple[RenderedTextPair, ...]
     tap_targets: tuple[TapTarget, ...]
     console_errors: tuple[str, ...] = ()
     page_errors: tuple[str, ...] = ()
+    viewport_styles: tuple[ViewportStyles, ...] = ()
 
     @property
     def worst_overflow(self) -> ViewportMeasurement | None:
@@ -179,6 +235,7 @@ _MEASURE_JS = r"""
       color: toHex(fg),
       background: toHex(bg.rgb),
       background_from: bg.from,
+      font_family: cs.fontFamily,
       font_size_px: parseFloat(cs.fontSize) || 16,
       font_weight: parseInt(cs.fontWeight, 10) || 400
     });
@@ -194,6 +251,18 @@ _MEASURE_JS = r"""
     if (tapTargets.length >= 120) break;
   }
 
+  // A gradient or image is not a backgroundColor.  Record it so a runtime
+  // stylesheet cannot hide its palette from the contrast and slop checks.
+  const backgroundImages = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (!isVisible(el)) continue;
+    const image = getComputedStyle(el).backgroundImage;
+    if (image && image !== 'none') {
+      backgroundImages.push(describe(el) + ': ' + image.slice(0, 200));
+      if (backgroundImages.length >= 40) break;
+    }
+  }
+
   return {
     viewport: { width: vw, height: window.innerHeight },
     scrollWidth: docW,
@@ -201,7 +270,8 @@ _MEASURE_JS = r"""
     overflow: overflow,
     offenders: offenders,
     textPairs: textPairs,
-    tapTargets: tapTargets
+    tapTargets: tapTargets,
+    backgroundImages: backgroundImages
   };
 }
 """
@@ -234,6 +304,7 @@ class BrowserVerifier:
         from playwright.sync_api import sync_playwright
 
         viewport_results: list[ViewportMeasurement] = []
+        viewport_styles: list[ViewportStyles] = []
         text_pairs: list[RenderedTextPair] = []
         tap_targets: list[TapTarget] = []
         console_errors: list[str] = []
@@ -252,6 +323,7 @@ class BrowserVerifier:
                         page.set_viewport_size({"width": width, "height": height})
                         page.set_content(html, wait_until="load", timeout=self.timeout_ms)
                         data = page.evaluate(_MEASURE_JS)
+                        viewport_styles.append(collect_viewport_styles(data, width))
 
                         viewport_results.append(
                             ViewportMeasurement(
@@ -272,6 +344,7 @@ class BrowserVerifier:
                                     color=str(p["color"]),
                                     background=str(p["background"]),
                                     background_from=str(p["background_from"]),
+                                    font_family=str(p["font_family"]),
                                     font_size_px=float(p["font_size_px"]),
                                     font_weight=int(p["font_weight"]),
                                 )
@@ -296,4 +369,5 @@ class BrowserVerifier:
             tap_targets=tuple(tap_targets),
             console_errors=tuple(console_errors),
             page_errors=tuple(page_errors),
+            viewport_styles=tuple(viewport_styles),
         )

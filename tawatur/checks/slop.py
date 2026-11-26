@@ -15,12 +15,17 @@ slop score; crossing :data:`SLOP_CATASTROPHE_THRESHOLD` is ``Cat(a)``.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable, Mapping, Sequence
 
-from ..catalogue import BANNED_FONTS, BANNED_HUE_RANGES, SLOP_CATASTROPHE_THRESHOLD
+from ..catalogue import (
+    BANNED_FONTS,
+    BANNED_HUE_RANGES,
+    SLOP_CATASTROPHE_THRESHOLD,
+    essence_exempted_slop_ids,
+)
 from ..findings import Finding, FindingSet
-from ..types import Accidents
+from ..types import Accidents, Essence
 from .contrast import hex_to_rgb, parse_color, rgb_to_hsl
 from .css import Element, Rule, Stylesheet, extract_elements, parse_stylesheet, strip_comments
 
@@ -42,10 +47,21 @@ class SlopAnalysis:
     score: float
     triggered_ids: frozenset[str]
     is_catastrophic: bool
+    #: Rule ids the essence explicitly permitted.  Logged as ``info``, never
+    #: added to the score and never counted as active triggers.
+    exempted_ids: frozenset[str] = frozenset()
 
     @property
     def clean(self) -> bool:
         return not self.findings.findings
+
+    @property
+    def active_findings(self) -> tuple[Finding, ...]:
+        return tuple(
+            f
+            for f in self.findings.findings
+            if f.check_id.removeprefix("slop-") not in self.exempted_ids
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -189,6 +205,74 @@ def _check_centered_card(sheet: Stylesheet) -> list[Finding]:
                     check_class="heuristic",
                 )
             )
+    return findings
+
+
+_CLASS_ATTR_RE = re.compile(r"\bclass\s*=\s*['\"]([^'\"]+)['\"]", re.IGNORECASE)
+_VIOLET_UTILITY_RE = re.compile(
+    r"\b(?:bg|text|from|to|via|border|ring)-(?:violet|purple|fuchsia|indigo)-\d{2,3}\b",
+    re.IGNORECASE,
+)
+_GRADIENT_UTILITY_RE = re.compile(
+    r"\bbg-gradient-(?:to-[a-z]+|radial|conic)\b", re.IGNORECASE
+)
+_SHADOW_UTILITY_RE = re.compile(r"\bshadow-(?:sm|md|lg|xl|2xl)\b", re.IGNORECASE)
+_PILL_UTILITY_RE = re.compile(r"\brounded-full\b", re.IGNORECASE)
+_FULL_VIEWPORT_UTILITIES = frozenset({"min-h-screen", "h-screen"})
+_CENTERING_UTILITIES = frozenset({"flex", "grid", "items-center", "justify-center"})
+
+
+def _check_utility_class_cliches(source: str) -> list[Finding]:
+    """Spot catalogue cliches expressed as utility classes, not CSS rules.
+
+    A CDN stylesheet hides the declarations from ``analyse_slop``.  The class
+    names are still in the HTML and still say what the page is doing.  The
+    finding ids deliberately reuse the catalogue ids, so an essence exemption
+    applies identically to a hand-written gradient and to ``from-violet-600``.
+    """
+    findings: list[Finding] = []
+    hits: dict[str, list[str]] = {}
+
+    for match in _CLASS_ATTR_RE.finditer(source):
+        raw = match.group(1)
+        tokens = tuple(t.rsplit(":", 1)[-1] for t in raw.split())
+        token_set = set(tokens)
+
+        for token in tokens:
+            if _VIOLET_UTILITY_RE.match(token):
+                hits.setdefault("violet-saas-hex", []).append(token)
+            if _GRADIENT_UTILITY_RE.match(token):
+                hits.setdefault("gradient-hue", []).append(token)
+            if _SHADOW_UTILITY_RE.match(token):
+                hits.setdefault("floating-card-shadow", []).append(token)
+            if _PILL_UTILITY_RE.match(token):
+                hits.setdefault("pill-radius-everywhere", []).append(token)
+
+        if _FULL_VIEWPORT_UTILITIES & token_set and _CENTERING_UTILITIES <= token_set:
+            hits.setdefault("centered-card", []).append(raw)
+
+    specs = (
+        ("violet-saas-hex", "the violet SaaS accent", 0.30),
+        ("gradient-hue", "gradient in the generic SaaS hue window", 0.30),
+        ("centered-card", "full-viewport centred container", 0.25),
+        ("floating-card-shadow", "uniform soft floating-card shadow", 0.20),
+        ("pill-radius-everywhere", "fully-rounded pills on containers", 0.15),
+    )
+    for check_id, label, weight in specs:
+        matched = hits.get(check_id)
+        if not matched:
+            continue
+        findings.append(
+            Finding(
+                check_id=f"slop-{check_id}",
+                label=label,
+                severity="fail",
+                detail=f"utility class {matched[0]!r} expresses a banned catalogue pattern",
+                evidence=", ".join(dict.fromkeys(matched))[:160],
+                weight=weight,
+                check_class="heuristic",
+            )
+        )
     return findings
 
 
@@ -430,11 +514,21 @@ def analyse_slop(
     accidents: Accidents,
     sheet: Stylesheet | None = None,
     elements: Sequence[Element] | None = None,
+    essence: Essence | None = None,
 ) -> SlopAnalysis:
-    """Score an artifact against the accident catalogue."""
+    """Score an artifact against the accident catalogue.
+
+    ``essence`` may explicitly permit a narrow set of domain-required styles.
+    Those hits stay visible as ``info`` findings but do not contribute to the
+    slop score, do not count as active triggers, and cannot cause ``Cat(a)``.
+    """
     sheet = sheet or parse_stylesheet(source)
     elements = tuple(elements) if elements is not None else extract_elements(source)
     text = decode_char_refs(strip_comments(source))
+    exempted_ids = essence_exempted_slop_ids(
+        essence,
+        banned_hue_ranges=accidents.banned_hue_ranges or BANNED_HUE_RANGES,
+    )
 
     findings: list[Finding] = []
     triggered: set[str] = set()
@@ -449,9 +543,23 @@ def analyse_slop(
         matches = compiled.findall(text)
         if not matches:
             continue
+        count = len(matches)
+        exempted = pattern.pattern_id in exempted_ids
+        if exempted:
+            findings.append(
+                Finding(
+                    check_id=f"slop-{pattern.pattern_id}",
+                    label=pattern.label,
+                    severity="info",
+                    detail=f"permitted by essence: {pattern.rationale or pattern.label}",
+                    evidence=f"{count} match(es); exempted",
+                    weight=pattern.weight,
+                    check_class="heuristic",
+                )
+            )
+            continue
         triggered.add(pattern.pattern_id)
         score += pattern.weight
-        count = len(matches)
         findings.append(
             Finding(
                 check_id=f"slop-{pattern.pattern_id}",
@@ -468,6 +576,7 @@ def analyse_slop(
     programmatic = [
         *_check_gradient_hues(sheet.raw, accidents),
         *_check_centered_card(sheet),
+        *_check_utility_class_cliches(source),
         *_check_typography_system(sheet, source, accidents),
         *_check_absolute_layout(sheet),
         *_check_font_size_soup(sheet),
@@ -479,7 +588,18 @@ def analyse_slop(
         *_check_palette_discipline(sheet),
     ]
     for finding in programmatic:
-        triggered.add(finding.check_id.removeprefix("slop-"))
+        check_id = finding.check_id.removeprefix("slop-")
+        if check_id in exempted_ids:
+            findings.append(
+                replace(
+                    finding,
+                    severity="info",
+                    detail=f"permitted by essence: {finding.detail}",
+                    evidence=(finding.evidence or "") + "; exempted",
+                )
+            )
+            continue
+        triggered.add(check_id)
         score += finding.weight
         findings.append(finding)
 
@@ -492,4 +612,5 @@ def analyse_slop(
         score=score,
         triggered_ids=frozenset(triggered),
         is_catastrophic=is_catastrophic,
+        exempted_ids=exempted_ids,
     )

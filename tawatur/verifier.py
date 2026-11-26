@@ -5,9 +5,10 @@ them into one:
 
 1. **Is it catastrophic?**  ``Cat(a)`` -- broken mobile layout, unreadable
    text, or a slop score past the threshold.  Catastrophe is not a warning.
-2. **How safe is it, with what confidence?**  A Clopper-Pearson lower bound
+2. **How safe is it, with what confidence?**  A lower bound on the pass rate
    at a Bonferroni-corrected tail probability, over the assertions actually
-   evaluated.
+   evaluated.  Ordinary UIs use a Bayesian beta bound, which does not punish a
+   small assertion count as harshly; high stakes force Clopper-Pearson.
 3. **What grade does it earn?**  ``Y`` when every required invariant is
    proven, ``Z`` when proofs hold but heuristics object, ``bot`` otherwise.
 
@@ -19,12 +20,18 @@ model sounds.  Reporting the honest number is the entire point.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 from typing import Iterable, Mapping, Sequence
 
 from .catalogue import BASELINE_ACCIDENTS, SLOP_CATASTROPHE_THRESHOLD
 from .checks.a11y import analyse_a11y
-from .checks.browser import BrowserMeasurements, BrowserUnavailable, BrowserVerifier
+from .checks.browser import (
+    EXTERNAL_CSS_VIEWPORTS,
+    BrowserMeasurements,
+    BrowserUnavailable,
+    BrowserVerifier,
+)
 from .checks.contrast import contrast_ratio, level_for
 from .checks.css import Element, Stylesheet, extract_elements, parse_stylesheet
 from .checks.layout import MOBILE_VIEWPORT_PX, LayoutAnalysis, analyse_layout
@@ -33,17 +40,72 @@ from .checks.text_contrast import ContrastAnalysis, analyse_contrast
 from .findings import Finding, FindingSet, Severity
 from .lattice import Grade
 from .numerics.stats import (
+    IntervalMethod,
     assertions_needed,
+    beta_binomial_lower,
     bonferroni_alpha,
     clopper_pearson_lower,
     max_achievable_lcb,
 )
 from .types import Accidents, Essence, Stakes, stakes_policy
 
-__all__ = ["Invariant", "VerifyResult", "BurhanVerifier", "DEFAULT_DELTA", "TAP_TARGET_MIN_PX"]
+__all__ = [
+    "Invariant",
+    "VerifyResult",
+    "BurhanVerifier",
+    "DEFAULT_DELTA",
+    "TAP_TARGET_MIN_PX",
+    "EXTERNAL_CSS_NOTE",
+    "uses_external_css",
+]
 
 DEFAULT_DELTA = 0.05
 TAP_TARGET_MIN_PX = 24.0  # WCAG 2.2 AA, 2.5.8
+EXTERNAL_CSS_NOTE = "External CSS detected; runtime browser verification required for Y-grade proof"
+
+_EXTERNAL_LINK_RE = re.compile(r"<link\b[^>]*>", re.IGNORECASE)
+_EXTERNAL_STYLE_LINK_RE = re.compile(
+    r"\brel\s*=\s*['\"]?stylesheet\b", re.IGNORECASE
+)
+_EXTERNAL_STYLE_PRELOAD_RE = re.compile(
+    r"\brel\s*=\s*['\"]?preload\b", re.IGNORECASE
+)
+_AS_STYLE_RE = re.compile(r"\bas\s*=\s*['\"]?style\b", re.IGNORECASE)
+_IMPORT_RE = re.compile(r"@import\s+(?:url\s*)?\(?\s*['\"]?", re.IGNORECASE)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_UTILITY_CLASS_RE = re.compile(
+    r"\b(?:flex|grid|hidden|block|inline-flex|items-|justify-|p[xytblr]?-|m[xytblr]?-|"
+    r"text-|bg-|w-|h-|gap-|rounded|shadow|col-|row-|sm:|md:|lg:|xl:)[\w:/.-]*",
+    re.IGNORECASE,
+)
+
+
+def uses_external_css(source: str, sheet: Stylesheet) -> bool:
+    """True when rendered styles cannot be read from the document itself.
+
+    Tailwind from a CDN, a linked stylesheet (or style preload), an
+    ``@import``, or a utility-class page with no real ``<style>`` block all
+    share one problem: static parsing does not know what the browser will
+    draw.  The verifier must either measure it or refuse to claim a measured
+    grade.  HTML comments are stripped first so a commented-out ``<style>``
+    cannot pose as local, readable CSS.
+    """
+    lowered = source.lower()
+    if "cdn.tailwindcss.com" in lowered:
+        return True
+    for tag in _EXTERNAL_LINK_RE.findall(source):
+        if _EXTERNAL_STYLE_LINK_RE.search(tag):
+            return True
+        if _EXTERNAL_STYLE_PRELOAD_RE.search(tag) and _AS_STYLE_RE.search(tag):
+            return True
+    if _IMPORT_RE.search(source):
+        return True
+    visible = _HTML_COMMENT_RE.sub("", source).lower()
+    if "<style" not in visible and _UTILITY_CLASS_RE.search(source):
+        return True
+    if not sheet.raw.strip() and _UTILITY_CLASS_RE.search(source):
+        return True
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +148,9 @@ class VerifyResult:
     epsilon_reachable: bool = True
     rationale: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
+    interval_method: str = "bayesian_beta"
+    external_css: bool = False
+    browser_primary: bool = False
 
     # -- spec-shaped unpacking -------------------------------------------
     def __iter__(self):
@@ -115,7 +180,13 @@ class VerifyResult:
             f"backend    : {self.backend}"
             + ("  (safe by construction)" if self.safe_by_construction else ""),
             f"slop score : {self.slop_score:.2f}",
+            f"interval   : {self.interval_method}",
         ]
+        if self.external_css:
+            lines.append(
+                "external css: "
+                + ("browser is primary" if self.browser_primary else "runtime proof required")
+            )
         if self.epsilon > 0.0:
             verdict = "reachable" if self.epsilon_reachable else "UNREACHABLE"
             lines.append(
@@ -140,6 +211,7 @@ class BurhanVerifier:
         t_max: int = 1,
         num_actions: int = 1,
         slop_threshold: float = SLOP_CATASTROPHE_THRESHOLD,
+        interval_method: IntervalMethod = "bayesian_beta",
     ) -> None:
         self.browser = browser or BrowserVerifier()
         self.use_browser = use_browser
@@ -147,6 +219,9 @@ class BurhanVerifier:
         self.t_max = t_max
         self.num_actions = num_actions
         self.slop_threshold = slop_threshold
+        if interval_method not in ("bayesian_beta", "clopper_pearson"):
+            raise ValueError(f"unknown interval method: {interval_method!r}")
+        self.interval_method = interval_method
 
     # ------------------------------------------------------------------
     def verify(
@@ -170,35 +245,79 @@ class BurhanVerifier:
         policy = stakes_policy(essence.stakes)
         sheet = parse_stylesheet(ui_code)
         elements = extract_elements(ui_code)
+        external_css = uses_external_css(ui_code, sheet)
+
+        # High-stakes audits keep the frequentist bound.  The Bayesian bound
+        # is a convenience for small, ordinary UI assertion counts, not an
+        # escape hatch from the strict policy.
+        if essence.stakes >= Stakes.HIGH:
+            effective_method: IntervalMethod = "clopper_pearson"
+        else:
+            effective_method = self.interval_method
 
         # -- static checks ------------------------------------------------
-        slop = analyse_slop(ui_code, accidents=accidents, sheet=sheet, elements=elements)
+        slop = analyse_slop(
+            ui_code,
+            accidents=accidents,
+            sheet=sheet,
+            elements=elements,
+            essence=essence,
+        )
         layout = analyse_layout(ui_code, sheet=sheet)
         a11y = analyse_a11y(ui_code, elements=elements, sheet=sheet)
-        contrast = analyse_contrast(sheet, elements, stakes=essence.stakes)
+        static_contrast = analyse_contrast(sheet, elements, stakes=essence.stakes)
 
-        findings = (
-            slop.findings + layout.findings + a11y.findings + contrast.findings
-        )
-
-        # -- measured checks (optional) -----------------------------------
+        # -- measured checks (optional, promoted for external CSS) ---------
         backend = "static"
         measurements: BrowserMeasurements | None = None
+        browser_primary = False
         want_browser = self.use_browser if use_browser is None else use_browser
+        available = getattr(self.browser, "available", None)
+        browser_available = bool(available()) if callable(available) else True
+        should_browser = want_browser or (external_css and browser_available)
         notes: list[str] = []
-        if want_browser:
+
+        if should_browser:
             try:
-                measurements = self.browser.measure(ui_code)
+                viewports = EXTERNAL_CSS_VIEWPORTS if external_css else None
+                if viewports is None:
+                    measurements = self.browser.measure(ui_code)
+                else:
+                    measurements = self.browser.measure(ui_code, viewports=viewports)
                 backend = f"playwright:{self.browser.browser}"
-                browser_findings = self._browser_findings(measurements, essence)
-                findings = findings + browser_findings
+                browser_primary = external_css
+                if browser_primary:
+                    backend += " (external-css primary)"
+                    notes.append(
+                        "external CSS detected: browser measurements are the primary "
+                        "source of truth for colour, type and overflow"
+                    )
             except BrowserUnavailable as exc:
                 notes.append(f"browser backend requested but unavailable: {exc}")
-        else:
+        elif not external_css:
             notes.append(
                 "static backend: overflow is proven by construction, not measured. "
                 "Pass use_browser=True for measured layout."
             )
+
+        if external_css and not browser_primary:
+            notes.append(EXTERNAL_CSS_NOTE)
+        notes.append(f"interval={effective_method}")
+        if essence.stakes >= Stakes.HIGH and self.interval_method != "clopper_pearson":
+            notes.append("high stakes force clopper_pearson")
+
+        # When runtime CSS is measured, static colour and layout guesses stop
+        # being evidence.  They remain in metrics for explanation only.
+        if browser_primary:
+            contrast = ContrastAnalysis((), FindingSet(()), 21.0, 0)
+            findings = slop.findings + a11y.findings
+        else:
+            contrast = static_contrast
+            findings = (
+                slop.findings + layout.findings + a11y.findings + contrast.findings
+            )
+        if measurements is not None:
+            findings = findings + self._browser_findings(measurements, essence)
 
         # -- assertions ----------------------------------------------------
         assertions = self._build_assertions(
@@ -209,6 +328,7 @@ class BurhanVerifier:
             contrast=contrast,
             essence=essence,
             measurements=measurements,
+            browser_primary=browser_primary,
         )
         total = len(assertions)
         weighted_pass = sum(w for _, passed, w in assertions if passed)
@@ -223,6 +343,7 @@ class BurhanVerifier:
             a11y=a11y,
             contrast=contrast,
             measurements=measurements,
+            browser_primary=browser_primary,
         )
 
         # -- catastrophe ---------------------------------------------------
@@ -239,9 +360,10 @@ class BurhanVerifier:
         )
         if total == 0 or is_catastrophic:
             rho_lcb = 0.0
+        elif effective_method == "clopper_pearson":
+            rho_lcb = clopper_pearson_lower(rho_point * total, total, alpha)
         else:
-            k_eff = rho_point * total
-            rho_lcb = clopper_pearson_lower(k_eff, total, alpha)
+            rho_lcb = beta_binomial_lower(rho_point * total, total, alpha)
 
         # -- grade ----------------------------------------------------------
         grade, grade_rationale = self._grade(
@@ -251,6 +373,9 @@ class BurhanVerifier:
             total=total,
             policy=policy,
         )
+        if external_css and not browser_primary and grade is Grade.Y:
+            grade = Grade.Z
+            grade_rationale.append(EXTERNAL_CSS_NOTE)
 
         metrics = self._metrics(
             sheet=sheet,
@@ -258,13 +383,14 @@ class BurhanVerifier:
             slop=slop,
             layout=layout,
             a11y=a11y,
-            contrast=contrast,
+            contrast=static_contrast,
             measurements=measurements,
+            browser_primary=browser_primary,
             rho_point=rho_point,
         )
 
         rationale = list(catastrophe_reasons) + grade_rationale
-        ceiling = max_achievable_lcb(total, alpha)
+        ceiling = max_achievable_lcb(total, alpha, method=effective_method)
         reachable = policy.epsilon <= ceiling
         if not reachable:
             # A policy nobody can satisfy is a bug in the policy, not a
@@ -272,8 +398,8 @@ class BurhanVerifier:
             rationale.append(
                 f"policy error: epsilon {policy.epsilon:.2f} exceeds the maximum achievable "
                 f"rho_lcb {ceiling:.4f} at {total} assertion(s) (alpha {alpha:.2e}); "
-                f"at least {assertions_needed(policy.epsilon, alpha):.0f} assertions are needed. "
-                "No artifact can pass this gate."
+                f"at least {assertions_needed(policy.epsilon, alpha, method=effective_method):.0f} "
+                "assertions are needed. No artifact can pass this gate."
             )
         elif rho_lcb < policy.epsilon and not is_catastrophic:
             rationale.append(
@@ -299,6 +425,9 @@ class BurhanVerifier:
             epsilon_reachable=reachable,
             rationale=tuple(rationale),
             notes=tuple(notes),
+            interval_method=effective_method,
+            external_css=external_css,
+            browser_primary=browser_primary,
         )
 
     # ------------------------------------------------------------------
@@ -314,14 +443,17 @@ class BurhanVerifier:
         contrast: ContrastAnalysis,
         essence: Essence,
         measurements: BrowserMeasurements | None,
+        browser_primary: bool = False,
     ) -> list[tuple[str, bool, float]]:
         out: list[tuple[str, bool, float]] = []
         floor = essence.stakes.min_contrast
 
-        # Contrast: one trial per resolved pair.
-        for pair in contrast.pairs:
-            target = (3.0 if pair.is_large else floor)
-            out.append((f"contrast:{pair.selector}", pair.ratio >= target, 1.0))
+        # Static contrast: one trial per resolved pair.  Suppressed when the
+        # browser is primary, because runtime CSS is what actually renders.
+        if not browser_primary:
+            for pair in contrast.pairs:
+                target = (3.0 if pair.is_large else floor)
+                out.append((f"contrast:{pair.selector}", pair.ratio >= target, 1.0))
 
         # Slop catalogue: one trial per pattern that was checked.
         for pattern in accidents.banned_patterns:
@@ -329,18 +461,22 @@ class BurhanVerifier:
                 (f"slop:{pattern.pattern_id}", pattern.pattern_id not in slop.triggered_ids, 1.0)
             )
 
-        # Layout structure.
-        out.extend(
-            [
-                ("layout:viewport-meta", "slop-no-viewport-meta" not in slop.findings.ids(), 1.0),
-                ("layout:media-query", layout.has_media_query, 1.0),
-                ("layout:fluid-units", not layout.findings.ids() & {"layout-fixed-width"}, 1.0),
-                ("layout:no-fixed-grid", not layout.findings.ids() & {"layout-fixed-grid"}, 1.0),
-                ("layout:box-sizing", "layout-no-box-sizing" not in layout.findings.ids(), 1.0),
-                ("layout:no-overflow-masking", "layout-overflow-masked" not in layout.findings.ids(), 1.0),
-                ("layout:safe-by-construction", layout.safe_by_construction, 1.0),
-            ]
+        # Layout structure.  The viewport meta is HTML-level evidence; the
+        # rest is CSS inference and gives way to browser measurement.
+        out.append(
+            ("layout:viewport-meta", "slop-no-viewport-meta" not in slop.findings.ids(), 1.0)
         )
+        if not browser_primary:
+            out.extend(
+                [
+                    ("layout:media-query", layout.has_media_query, 1.0),
+                    ("layout:fluid-units", not layout.findings.ids() & {"layout-fixed-width"}, 1.0),
+                    ("layout:no-fixed-grid", not layout.findings.ids() & {"layout-fixed-grid"}, 1.0),
+                    ("layout:box-sizing", "layout-no-box-sizing" not in layout.findings.ids(), 1.0),
+                    ("layout:no-overflow-masking", "layout-overflow-masked" not in layout.findings.ids(), 1.0),
+                    ("layout:safe-by-construction", layout.safe_by_construction, 1.0),
+                ]
+            )
 
         # Accessibility: one trial per interactive control, plus document level.
         ids = a11y.findings.ids()
@@ -368,6 +504,8 @@ class BurhanVerifier:
                 ratio = contrast_ratio(pair.color, pair.background)
                 floor_m = 3.0 if pair.is_large_text else essence.stakes.min_contrast
                 out.append((f"measured:contrast:{pair.selector}", ratio >= floor_m, 1.0))
+            # Merely observing a font family proves nothing about it; an
+            # always-true assertion here would buy confidence for free.
             out.append(("measured:no-page-error", not measurements.page_errors, 1.0))
 
         return out
@@ -382,17 +520,32 @@ class BurhanVerifier:
         a11y,
         contrast: ContrastAnalysis,
         measurements: BrowserMeasurements | None,
+        browser_primary: bool = False,
     ) -> tuple[Invariant, ...]:
         policy = stakes_policy(essence.stakes)
         floor = policy.min_contrast
         a11y_ids = a11y.findings.ids()
 
-        body_pairs = [p for p in contrast.pairs if not p.is_large]
-        large_pairs = [p for p in contrast.pairs if p.is_large]
-        worst_body = min((p.ratio for p in body_pairs), default=21.0)
-        worst_large = min((p.ratio for p in large_pairs), default=21.0)
+        if browser_primary and measurements is not None:
+            # Runtime CSS wins.  A clean static stylesheet must not certify
+            # text the browser actually painted below the stakes floor.
+            body_ratios = [
+                contrast_ratio(p.color, p.background)
+                for p in measurements.text_pairs
+                if not p.is_large_text
+            ]
+            large_ratios = [
+                contrast_ratio(p.color, p.background)
+                for p in measurements.text_pairs
+                if p.is_large_text
+            ]
+        else:
+            body_ratios = [p.ratio for p in contrast.pairs if not p.is_large]
+            large_ratios = [p.ratio for p in contrast.pairs if p.is_large]
+        worst_body = min(body_ratios, default=21.0)
+        worst_large = min(large_ratios, default=21.0)
 
-        overflow_proven = layout.safe_by_construction
+        overflow_proven = layout.safe_by_construction or browser_primary
         overflow_measured_ok = True
         if measurements is not None:
             overflow_measured_ok = not any(v.has_horizontal_overflow for v in measurements.viewports)
@@ -404,7 +557,7 @@ class BurhanVerifier:
                 passed=worst_body >= floor,
                 required=True,
                 weight=0.25,
-                detail=f"worst body pair {worst_body:.2f}:1 across {len(body_pairs)} pair(s)",
+                detail=f"worst body pair {worst_body:.2f}:1 across {len(body_ratios)} pair(s)",
             ),
             Invariant(
                 check_id="contrast-large",
@@ -412,7 +565,7 @@ class BurhanVerifier:
                 passed=worst_large >= 3.0,
                 required=True,
                 weight=0.10,
-                detail=f"worst large pair {worst_large:.2f}:1 across {len(large_pairs)} pair(s)",
+                detail=f"worst large pair {worst_large:.2f}:1 across {len(large_ratios)} pair(s)",
             ),
             Invariant(
                 check_id="layout-overflow",
@@ -448,16 +601,16 @@ class BurhanVerifier:
             Invariant(
                 check_id="slop-clean",
                 label="no residual slop findings",
-                passed=not slop.findings.findings,
+                passed=not slop.active_findings,
                 required=False,
                 weight=0.10,
-                detail=f"{len(slop.findings)} finding(s)",
+                detail=f"{len(slop.active_findings)} active, {len(slop.exempted_ids)} exempted",
                 kind="heuristic",
             ),
             Invariant(
                 check_id="layout-discipline",
                 label="no layout warnings",
-                passed=not layout.findings.findings,
+                passed=browser_primary or not layout.findings.findings,
                 required=False,
                 weight=0.05,
                 detail=f"{len(layout.findings)} finding(s)",
@@ -663,6 +816,7 @@ class BurhanVerifier:
         a11y,
         contrast: ContrastAnalysis,
         measurements: BrowserMeasurements | None,
+        browser_primary: bool,
         rho_point: float,
     ) -> dict[str, float]:
         colours: set[str] = set()
@@ -683,6 +837,18 @@ class BurhanVerifier:
             or e.attrs.get("role") in {"button", "link", "tab"}
         )
 
+        if browser_primary and measurements is not None:
+            # Static contrast is not evidence here; report what the browser
+            # actually rendered so the number in the verdict matches the gate.
+            measured = [
+                contrast_ratio(p.color, p.background) for p in measurements.text_pairs
+            ]
+            contrast_pairs = float(len(measured))
+            worst_contrast = min(measured, default=21.0)
+        else:
+            contrast_pairs = float(contrast.evaluated)
+            worst_contrast = float(contrast.worst_ratio)
+
         return {
             "nodes": float(len(elements)),
             "rules": float(len(sheet.rules)),
@@ -690,8 +856,8 @@ class BurhanVerifier:
             "distinct_colors": float(len(colours)),
             "distinct_font_sizes": float(len(sizes)),
             "interactive_controls": float(interactive),
-            "contrast_pairs": float(contrast.evaluated),
-            "worst_contrast": float(contrast.worst_ratio),
+            "contrast_pairs": contrast_pairs,
+            "worst_contrast": worst_contrast,
             "slop_score": float(slop.score),
             "slop_hits": float(len(slop.findings)),
             "fixed_width_max_px": float(layout.max_fixed_width_px),

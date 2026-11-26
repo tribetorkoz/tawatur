@@ -4,25 +4,32 @@ The controller needs
 
     LCB_{1 - delta/(|A+| * T_max)} ( rho_t(a) ) >= epsilon
 
-which is a Clopper-Pearson lower bound at a Bonferroni-corrected tail
-probability.  That requires the inverse regularised incomplete beta
-function.  Implementing it here (Lentz continued fraction + bisection) keeps
-the package import-free, and it is exact enough to be auditable by hand.
+which is a lower bound at a Bonferroni-corrected tail probability.  High
+stakes use the Clopper-Pearson bound; ordinary UIs use a Bayesian beta bound
+that does not over-punish a small assertion count.  Both require the inverse
+regularised incomplete beta function.  Implementing it here (Lentz continued
+fraction + bisection) keeps the package import-free, and it is exact enough to
+be auditable by hand.
 """
 
 from __future__ import annotations
 
 import math
+from typing import Literal
+
+IntervalMethod = Literal["clopper_pearson", "bayesian_beta"]
 
 __all__ = [
     "regularized_incomplete_beta",
     "beta_ppf",
     "clopper_pearson_lower",
     "clopper_pearson_upper",
+    "beta_binomial_lower",
     "wilson_lower",
     "bonferroni_alpha",
     "max_achievable_lcb",
     "assertions_needed",
+    "IntervalMethod",
 ]
 
 _TINY = 1e-300
@@ -141,6 +148,38 @@ def clopper_pearson_upper(successes: float, trials: float, alpha: float) -> floa
     return beta_ppf(1.0 - alpha, successes + 1.0, trials - successes)
 
 
+def beta_binomial_lower(
+    passed: float,
+    total: float,
+    alpha: float,
+    prior_alpha: float = 1.0,
+    prior_beta: float = 1.0,
+) -> float:
+    """One-sided ``1 - alpha`` Bayesian lower bound on a proportion.
+
+    With a ``Beta(prior_alpha, prior_beta)`` prior, ``passed`` successes out of
+    ``total`` trials gives a ``Beta(passed + prior_alpha,
+    total - passed + prior_beta)`` posterior.  The returned value is its
+    ``alpha`` quantile.  The default ``Beta(1, 1)`` prior is uniform; a
+    Jeffreys prior is ``(0.5, 0.5)``.
+
+    Unlike Clopper-Pearson, this is a credible bound rather than a frequentist
+    guarantee.  That is the right trade for small, low-stakes UI assertion
+    counts, where ``6/6`` under Clopper-Pearson is only ``0.61`` and rejects a
+    design that is in fact sound.  High-stakes gates must use
+    :func:`clopper_pearson_lower`.
+    """
+    if total <= 0 or passed <= 0:
+        return 0.0
+    if passed > total:
+        raise ValueError("passed cannot exceed total")
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be in (0, 1)")
+    if prior_alpha <= 0 or prior_beta <= 0:
+        raise ValueError("prior_alpha and prior_beta must be positive")
+    return beta_ppf(alpha, passed + prior_alpha, total - passed + prior_beta)
+
+
 def wilson_lower(successes: float, trials: float, z: float = 1.959963984540054) -> float:
     """Wilson score lower bound -- cheaper, slightly less conservative."""
     if trials <= 0:
@@ -166,32 +205,88 @@ def bonferroni_alpha(delta: float, num_actions: int, t_max: int) -> float:
     return min(1.0 - 1e-15, delta / denom)
 
 
-def max_achievable_lcb(trials: float, alpha: float) -> float:
+def max_achievable_lcb(
+    trials: float,
+    alpha: float,
+    *,
+    method: IntervalMethod = "clopper_pearson",
+    prior_alpha: float = 1.0,
+    prior_beta: float = 1.0,
+) -> float:
     """The best lower bound obtainable from ``trials`` assertions.
 
     With every assertion passing, the Clopper-Pearson bound is
-    ``alpha ** (1 / trials)``.  That is a hard ceiling, and it matters: if a
-    caller sets ``epsilon`` above it, then *no artifact whatsoever* can clear
-    the gate -- not even a perfect one.  The system would fall back forever
-    while reporting that it was being careful.
+    ``alpha ** (1 / trials)``.  For a Bayesian bound the all-pass posterior is
+    ``Beta(trials + prior_alpha, prior_beta)``, so the ceiling is its ``alpha``
+    quantile.  The common uniform-prior case has ``prior_beta = 1`` and reduces
+    to ``alpha ** (1 / (trials + prior_alpha))``; the general case needs the
+    full quantile, otherwise a prior such as ``Beta(2, 2)`` reports a ceiling
+    that no perfect artifact can reach.
 
-    Exposing the ceiling lets the verifier say "this epsilon is unreachable at
-    this assertion count" instead of silently rejecting everything.
+    That is a hard ceiling for the selected method.  If a caller sets
+    ``epsilon`` above it, then *no artifact whatsoever* can clear the gate --
+    not even a perfect one.  Exposing the ceiling lets the verifier say "this
+    epsilon is unreachable at this assertion count" instead of silently
+    rejecting everything.
     """
     if trials <= 0:
         return 0.0
     if not 0.0 < alpha < 1.0:
         raise ValueError("alpha must be in (0, 1)")
-    return alpha ** (1.0 / trials)
+    if method == "clopper_pearson":
+        return alpha ** (1.0 / trials)
+    if method == "bayesian_beta":
+        if prior_alpha <= 0 or prior_beta <= 0:
+            raise ValueError("prior_alpha and prior_beta must be positive")
+        return beta_ppf(alpha, trials + prior_alpha, prior_beta)
+    raise ValueError(f"unknown interval method: {method}")
 
 
-def assertions_needed(epsilon: float, alpha: float) -> float:
+def assertions_needed(
+    epsilon: float,
+    alpha: float,
+    *,
+    method: IntervalMethod = "clopper_pearson",
+    prior_alpha: float = 1.0,
+    prior_beta: float = 1.0,
+) -> float:
     """Minimum assertion count for ``epsilon`` to be reachable at all.
 
-    Inverts :func:`max_achievable_lcb`: ``n >= ln(alpha) / ln(epsilon)``.
+    Inverts :func:`max_achievable_lcb`.  Clopper-Pearson and the uniform-prior
+    Bayesian bound have closed forms; a general Beta prior is inverted by
+    bisection on the monotone ceiling, which keeps the reachability diagnostic
+    honest for ``prior_beta != 1`` too.
     """
     if not 0.0 < alpha < 1.0:
         raise ValueError("alpha must be in (0, 1)")
     if not 0.0 < epsilon < 1.0:
         raise ValueError("epsilon must be in (0, 1)")
-    return math.log(alpha) / math.log(epsilon)
+    base = math.log(alpha) / math.log(epsilon)
+    if method == "clopper_pearson":
+        return base
+    if method == "bayesian_beta":
+        if prior_alpha <= 0 or prior_beta <= 0:
+            raise ValueError("prior_alpha and prior_beta must be positive")
+        if prior_beta == 1.0:
+            return max(0.0, base - prior_alpha)
+
+        def ceiling(n: float) -> float:
+            return max_achievable_lcb(
+                n,
+                alpha,
+                method="bayesian_beta",
+                prior_alpha=prior_alpha,
+                prior_beta=prior_beta,
+            )
+
+        lo, hi = 0.0, max(1.0, base)
+        while ceiling(hi) < epsilon:
+            hi *= 2.0
+        for _ in range(200):
+            mid = 0.5 * (lo + hi)
+            if ceiling(mid) >= epsilon:
+                hi = mid
+            else:
+                lo = mid
+        return hi
+    raise ValueError(f"unknown interval method: {method}")

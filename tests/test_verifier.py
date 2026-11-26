@@ -4,7 +4,8 @@ The claims under test here are the ones the whole layer rests on:
 
 * a slop artifact is catastrophic and grades ``bot``;
 * a good artifact grades ``Y`` and says why;
-* ``rho_lcb`` is the honest Clopper-Pearson bound, not a round number;
+* ``rho_lcb`` is an honest lower bound for the selected interval method, not
+  a round number;
 * a policy that no artifact could satisfy is reported as a policy error
   rather than silently rejecting everything.
 """
@@ -12,14 +13,26 @@ The claims under test here are the ones the whole layer rests on:
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 import pytest
 
 from tawatur.catalogue import SLOP_CATASTROPHE_THRESHOLD
+from tawatur.checks.browser import (
+    BrowserMeasurements,
+    BrowserUnavailable,
+    RenderedTextPair,
+    ViewportMeasurement,
+)
 from tawatur.checks.contrast import contrast_ratio
 from tawatur.fallback import build_minimal_ui
 from tawatur.lattice import Grade
-from tawatur.numerics.stats import bonferroni_alpha, clopper_pearson_lower, max_achievable_lcb
+from tawatur.numerics.stats import (
+    beta_binomial_lower,
+    bonferroni_alpha,
+    clopper_pearson_lower,
+    max_achievable_lcb,
+)
 from tawatur.types import Stakes, stakes_policy
 from tawatur.verifier import BurhanVerifier
 
@@ -139,8 +152,8 @@ def test_clean_design_unpacks_as_the_spec_signature(verifier: BurhanVerifier, es
 # ---------------------------------------------------------------------------
 
 
-def test_rho_lcb_is_the_clopper_pearson_bound(verifier: BurhanVerifier, essence, clean_html):
-    result = verifier.verify(clean_html, essence)
+def test_rho_lcb_is_the_clopper_pearson_bound_when_requested(essence, clean_html):
+    result = BurhanVerifier(interval_method="clopper_pearson").verify(clean_html, essence)
     alpha = bonferroni_alpha(0.05, 1, 1)
     expected = clopper_pearson_lower(result.assertions_total, result.assertions_total, alpha)
     assert result.rho_lcb == pytest.approx(expected, abs=1e-6)
@@ -155,7 +168,11 @@ def test_a_perfect_score_is_not_one(verifier: BurhanVerifier, essence, clean_htm
 
 def test_more_assertions_raise_the_achievable_bound(verifier: BurhanVerifier, essence, clean_html):
     result = verifier.verify(clean_html, essence)
-    ceiling = max_achievable_lcb(result.assertions_total, bonferroni_alpha(0.05, 1, 1))
+    ceiling = max_achievable_lcb(
+        result.assertions_total,
+        bonferroni_alpha(0.05, 1, 1),
+        method=result.interval_method,
+    )
     assert result.max_achievable_rho == pytest.approx(ceiling, abs=1e-6)
 
 
@@ -360,3 +377,127 @@ def test_contrast_ratio_matches_the_check_module(verifier: BurhanVerifier, essen
         ).pairs),
         abs=1e-6,
     )
+
+
+# ---------------------------------------------------------------------------
+# FIX 1: honest small-sample bound without over-rejection
+# ---------------------------------------------------------------------------
+
+
+def test_default_interval_method_is_bayesian_for_standard_stakes(essence, clean_html):
+    result = BurhanVerifier().verify(clean_html, essence)
+    alpha = bonferroni_alpha(0.05, 1, 1)
+    expected = beta_binomial_lower(result.assertions_total, result.assertions_total, alpha)
+    assert result.rho_lcb == pytest.approx(expected, abs=1e-6)
+    assert result.rho_lcb > clopper_pearson_lower(result.assertions_total, result.assertions_total, alpha)
+
+
+def test_explicit_clopper_method_is_honoured_for_standard_stakes(essence, clean_html):
+    result = BurhanVerifier(interval_method="clopper_pearson").verify(clean_html, essence)
+    alpha = bonferroni_alpha(0.05, 1, 1)
+    expected = clopper_pearson_lower(result.assertions_total, result.assertions_total, alpha)
+    assert result.rho_lcb == pytest.approx(expected, abs=1e-6)
+
+
+def test_high_stakes_always_keep_clopper_pearson(clean_html):
+    """A Bayesian prior is a convenience for UIs, not an audit escape hatch."""
+    high = make_essence(stakes=Stakes.HIGH)
+    result = BurhanVerifier(interval_method="bayesian_beta").verify(clean_html, high)
+    alpha = bonferroni_alpha(0.05, 1, 1)
+    expected = clopper_pearson_lower(result.assertions_total, result.assertions_total, alpha)
+    assert result.rho_lcb == pytest.approx(expected, abs=1e-6)
+    assert "clopper_pearson" in " ".join(result.notes)
+
+
+# ---------------------------------------------------------------------------
+# FIX 2: external CSS cannot hide behind static parsing
+# ---------------------------------------------------------------------------
+
+
+EXTERNAL_CSS_NOTE = "External CSS detected; runtime browser verification required for Y-grade proof"
+
+
+class _FakeBrowser:
+    browser = "chromium"
+
+    def __init__(self, measurements: BrowserMeasurements) -> None:
+        self.measurements = measurements
+        self.viewports_seen: tuple[int, ...] | None = None
+
+    @classmethod
+    def available(cls) -> bool:
+        return True
+
+    def measure(self, html: str, *, viewports=()) -> BrowserMeasurements:
+        self.viewports_seen = tuple(width for width, _ in viewports)
+        return self.measurements
+
+
+class _UnavailableBrowser:
+    browser = "chromium"
+
+    @classmethod
+    def available(cls) -> bool:
+        return False
+
+    def measure(self, html: str, *, viewports=()) -> BrowserMeasurements:
+        raise BrowserUnavailable("playwright is not installed")
+
+
+def _measured_page() -> BrowserMeasurements:
+    return BrowserMeasurements(
+        viewports=(
+            ViewportMeasurement(375, 812, 375, 375, 0),
+            ViewportMeasurement(1280, 800, 1280, 1280, 0),
+        ),
+        text_pairs=(
+            RenderedTextPair(
+                selector="p",
+                text="rendered by tailwind",
+                color="#111111",
+                background="#ffffff",
+                background_from="body",
+                font_family="Inter, sans-serif",
+                font_size_px=16.0,
+                font_weight=400,
+            ),
+        ),
+        tap_targets=(),
+    )
+
+
+def _tailwind_page(clean_html: str) -> str:
+    return clean_html.replace(
+        "</head>", '<link rel="stylesheet" href="https://cdn.tailwindcss.com/app.css"></head>'
+    )
+
+
+def test_external_css_without_browser_cannot_claim_y(essence, clean_html):
+    result = BurhanVerifier(browser=_UnavailableBrowser()).verify(
+        _tailwind_page(clean_html), essence
+    )
+    assert result.grade is Grade.Z, result.summary()
+    assert EXTERNAL_CSS_NOTE in result.notes
+    assert result.backend == "static"
+
+
+def test_external_css_promotes_browser_to_primary_source(essence, clean_html):
+    """Computed styles override a misleading static stylesheet."""
+    misleading = clean_html.replace(
+        "</style>", ".lede { color: #dddddd; background-color: #eeeeee; }\n</style>"
+    )
+    fake = _FakeBrowser(_measured_page())
+    result = BurhanVerifier(browser=fake).verify(_tailwind_page(misleading), essence)
+
+    assert fake.viewports_seen == (375, 1280)
+    assert result.backend.startswith("playwright")
+    assert "contrast-unreadable" not in result.findings.ids()
+    assert result.grade is Grade.Y, result.summary()
+
+
+def test_browser_js_measures_computed_font_family():
+    from tawatur.checks.browser import _MEASURE_JS
+
+    assert "getComputedStyle(el)" in _MEASURE_JS
+    assert "cs.fontFamily" in _MEASURE_JS
+    assert "font_family:" in _MEASURE_JS
