@@ -26,6 +26,7 @@ from typing import Iterable, Mapping, Sequence
 
 from .catalogue import BASELINE_ACCIDENTS, SLOP_CATASTROPHE_THRESHOLD
 from .checks.a11y import analyse_a11y
+from .checks.aesthetics import AestheticsAnalysis, analyse_aesthetics
 from .checks.browser import (
     EXTERNAL_CSS_VIEWPORTS,
     BrowserMeasurements,
@@ -59,6 +60,7 @@ __all__ = [
     "Invariant",
     "SafetyVerdict",
     "CraftVerdict",
+    "AestheticsVerdict",
     "VerifyResult",
     "BurhanVerifier",
     "DEFAULT_DELTA",
@@ -177,6 +179,41 @@ class CraftVerdict:
 
 
 @dataclass(frozen=True, slots=True)
+class AestheticsVerdict:
+    """The composed half of the gate: ordered, rich, balanced, hierarchical."""
+
+    passed: bool
+    checks: Mapping[str, bool]
+    m: float
+    order: float
+    complexity: float
+    whitespace_ratio: float
+    hierarchy_ratio: float
+    font_pair_count: int
+    findings: FindingSet
+
+    @classmethod
+    def from_analysis(cls, analysis: AestheticsAnalysis) -> "AestheticsVerdict":
+        return cls(
+            passed=analysis.passed,
+            checks=dict(analysis.checks),
+            m=analysis.m,
+            order=analysis.order,
+            complexity=analysis.complexity,
+            whitespace_ratio=analysis.whitespace_ratio,
+            hierarchy_ratio=analysis.hierarchy_ratio,
+            font_pair_count=analysis.font_pair_count,
+            findings=analysis.findings,
+        )
+
+    def summary(self) -> str:
+        state = "PASS" if self.passed else "FAIL"
+        failed = ", ".join(k for k, passed in self.checks.items() if not passed)
+        detail = "composition gates hold" if self.passed else failed or "unknown"
+        return f"aesthetics : {state} ({detail})"
+
+
+@dataclass(frozen=True, slots=True)
 class VerifyResult:
     """The verdict.  Iterable as ``(rho_lcb, is_catastrophic, grade)``."""
 
@@ -194,6 +231,7 @@ class VerifyResult:
     assertions_total: int
     safety: SafetyVerdict
     craft: CraftVerdict
+    aesthetics: AestheticsVerdict
     epsilon: float = 0.0
     max_achievable_rho: float = 0.0
     epsilon_reachable: bool = True
@@ -227,6 +265,7 @@ class VerifyResult:
             f"grade      : {self.grade.symbol}  ({self.grade.label})",
             self.safety.summary(),
             self.craft.summary(),
+            self.aesthetics.summary(),
             f"rho_lcb    : {self.rho_lcb:.4f}   (point {self.rho_point:.4f})",
             f"assertions : {self.assertions_passed}/{self.assertions_total} passed",
             f"catastrophe: {'YES' if self.is_catastrophic else 'no'}",
@@ -356,6 +395,11 @@ class BurhanVerifier:
                 "Pass use_browser=True for measured layout."
             )
 
+        # Aesthetics is a third judgement, not a safety invariant.  Browser
+        # measurements may refine type evidence, but are never required.
+        aesthetics_analysis = analyse_aesthetics(ui_code, browser_measurements=measurements)
+        aesthetics = AestheticsVerdict.from_analysis(aesthetics_analysis)
+
         if external_css and not browser_primary:
             notes.append(EXTERNAL_CSS_NOTE)
         notes.append(f"interval={effective_method}")
@@ -374,6 +418,7 @@ class BurhanVerifier:
             )
         if measurements is not None:
             findings = findings + self._browser_findings(measurements, essence)
+        findings = findings + aesthetics_analysis.findings
 
         # -- assertions ----------------------------------------------------
         assertions = self._build_assertions(
@@ -462,6 +507,12 @@ class BurhanVerifier:
             grade_rationale.append(
                 "craft gate failed: missing " + ", ".join(craft.missing)
             )
+        if not aesthetics.passed and grade is Grade.Y:
+            grade = Grade.Z
+            failed_aesthetics = [k for k, passed in aesthetics.checks.items() if not passed]
+            grade_rationale.append(
+                "aesthetics gate failed: " + ", ".join(failed_aesthetics)
+            )
 
         metrics = self._metrics(
             sheet=sheet,
@@ -472,6 +523,7 @@ class BurhanVerifier:
             contrast=static_contrast,
             measurements=measurements,
             browser_primary=browser_primary,
+            aesthetics=aesthetics,
             rho_point=rho_point,
         )
 
@@ -508,6 +560,7 @@ class BurhanVerifier:
             assertions_total=total,
             safety=safety,
             craft=craft,
+            aesthetics=aesthetics,
             epsilon=policy.epsilon,
             max_achievable_rho=round(ceiling, 6),
             epsilon_reachable=reachable,
@@ -905,6 +958,7 @@ class BurhanVerifier:
         contrast: ContrastAnalysis,
         measurements: BrowserMeasurements | None,
         browser_primary: bool,
+        aesthetics: AestheticsVerdict,
         rho_point: float,
     ) -> dict[str, float]:
         colours: set[str] = set()
@@ -951,6 +1005,11 @@ class BurhanVerifier:
             "fixed_width_max_px": float(layout.max_fixed_width_px),
             "safe_by_construction": 1.0 if layout.safe_by_construction else 0.0,
             "a11y_labelling_ratio": float(a11y.labelling_ratio),
+            "aesthetic_m": float(aesthetics.m),
+            "aesthetic_order": float(aesthetics.order),
+            "aesthetic_complexity": float(aesthetics.complexity),
+            "aesthetic_whitespace_ratio": float(aesthetics.whitespace_ratio),
+            "aesthetic_hierarchy_ratio": float(aesthetics.hierarchy_ratio),
             "rho_point": float(rho_point),
             "measured_viewports": float(len(measurements.viewports)) if measurements else 0.0,
         }

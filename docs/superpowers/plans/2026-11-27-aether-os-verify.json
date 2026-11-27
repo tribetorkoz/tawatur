@@ -1,0 +1,60 @@
+{
+  "file": "saas_showcase.html",
+  "prompt": "An extraordinary Awwwards-grade flagship SaaS landing page for AETHER-OS, an autonomous orbital and deep-tech infrastructure telemetry platform. Precision aerospace telemetry, brutalist clarity, quiet authority, zero fluff. Amber signal accent on deep carbon surfaces; editorial display type paired with technical monospace; asymmetric hero with live canvas telemetry, GSAP scroll storytelling, bento architecture, live pricing toggle, technical footer.",
+  "grade": "Y",
+  "is_catastrophic": false,
+  "rho_lcb": 0.96455,
+  "assertions_passed": 82,
+  "assertions_total": 82,
+  "failed_invariants": [],
+  "safety": {
+    "passed": true,
+    "hard_failures": [],
+    "reasons": []
+  },
+  "craft": {
+    "passed": true,
+    "checks": {
+      "custom_graphic": true,
+      "kinetic_motion": true,
+      "typographic_hierarchy": true,
+      "no_generic_repetition": true
+    },
+    "missing": [],
+    "score": 1.0,
+    "libraries": [
+      "canvas",
+      "clamp",
+      "gsap",
+      "lenis",
+      "modular_scale",
+      "oklch",
+      "scrolltrigger",
+      "splittest",
+      "three"
+    ]
+  },
+  "aesthetics": {
+    "passed": true,
+    "m": 1.0,
+    "order": 1.0,
+    "complexity": 1.0,
+    "whitespace_ratio": 0.215399,
+    "hierarchy_ratio": 5.5,
+    "checks": {
+      "optimal_m": true,
+      "sufficient_complexity": true,
+      "not_cramped": true,
+      "not_empty": true,
+      "strong_hierarchy": true,
+      "font_pairing": true,
+      "modular_scale": true
+    },
+    "findings": []
+  },
+  "notes": [
+    "static backend: overflow is proven by construction, not measured. Pass use_browser=True for measured layout.",
+    "interval=bayesian_beta"
+  ],
+  "summary": "grade      : Y  (proven (Yaqin / mutawatir))\nsafety     : PASS (0 hard failure(s))\ncraft      : PASS (all craft signals present)\naesthetics : PASS (composition gates hold)\nrho_lcb    : 0.9646   (point 1.0000)\nassertions : 82/82 passed\ncatastrophe: no\nbackend    : static  (safe by construction)\nslop score : 0.00\ninterval   : bayesian_beta\nepsilon    : 0.55  (ceiling 0.9646 at 82 assertion(s) -- reachable)"
+}

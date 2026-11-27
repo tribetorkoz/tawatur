@@ -1,25 +1,27 @@
 ---
 name: tawatur-ui
-description: Use when creating, editing, reviewing, or generating any HTML, CSS, frontend component, landing page, dashboard, or UI artifact — including tiny tweaks, color changes, bug fixes, and previews. Must run System 2 Deep Craft and verify before presenting any UI result.
+description: Use when creating, editing, reviewing, or generating any HTML, CSS, frontend component, landing page, dashboard, or UI artifact — including tiny tweaks, color changes, bug fixes, and previews. Must run System 2 Deep Craft, the computational-aesthetics gate, and verify before presenting any UI result.
 ---
 
-# Tawatur UI Governance — System 2 Deep Craft
+# Tawatur UI Governance — System 2 Deep Craft + Aesthetics
 
 ## Overview
 
 `tawatur` is the cognitive UI quality layer. It separates what a UI *is for*
 (Essence) from how it happens to look (Accidents), pulls design causes from
 non-web disciplines (qiyas), and refuses to call an artifact good without a
-graded proof. Since **v0.2.0 (v2)** there are **two independent judgements**:
+graded proof. Since **v0.3.0** there are **three independent judgements**:
 
 - **Safety** — can this artifact be trusted? Contrast, layout, semantics,
   tap targets, catastrophe checks, and runtime proof when CSS is external.
 - **Craft** — was this artifact deliberately *made*? Custom geometry, kinetic
   motion, typographic hierarchy, and zero generic repetition.
+- **Aesthetics** — is it visually *composed*? Birkhoff `M = O / C`, visual
+  richness, whitespace balance, and typographic hierarchy.
 
-`Grade.Y` is awarded only when **both** pass. A safe but generic page earns
-`Z`; an unsafe page still earns `⊥` or `BOT`. The package is installed editable;
-the CLI is `python -m tawatur`.
+`Grade.Y` is awarded only when **all three** pass. A safe but generic or
+visually sterile page earns `Z`; an unsafe page still earns `⊥` or `BOT`. The
+package is installed editable; the CLI is `python -m tawatur`.
 
 **This skill is mandatory.** For every UI/Frontend/HTML/CSS task, invoke it
 before touching code and do not present a final result until Step E passes.
@@ -119,8 +121,13 @@ Also require:
   fluid `clamp()` type; asymmetric CSS Grid/Subgrid. These are recognized
   cleanly by `detect_craft_libraries()`. They are **tools, not proof**: a CDN
   script alone never satisfies the four checks above.
+- **Computational aesthetics** — `analyse_aesthetics()` requires
+  `0.8 <= M <= 3.0`, `C >= 0.35`, `h1 / body >= 2.0`, and
+  `0.08 <= whitespace_ratio <= 0.55`. A tidy but empty form fails on low `C`
+  with the exact finding: `Safe but visually sterile: increase visual richness
+  (SVG/Canvas/kinetic hierarchy)`. A high `M` does not excuse a small `C`.
 - External CSS needs a runtime browser measurement for Safety. Browser proof
-  fixes Safety only; it does **not** excuse missing Craft.
+  fixes Safety only; it does **not** excuse missing Craft or Aesthetics.
 
 Avoid every AI-slop pattern, notably:
 
@@ -142,9 +149,9 @@ Run the real CLI against **the exact file you will hand to the user**:
 python -m tawatur verify <file.html> --prompt "<the user's original request>" --json
 ```
 
-Without `--json` the human-readable summary prints both verdicts. Exit codes:
-`0` = deliverable, `2` = rejected (`⊥` or catastrophic), `1` = file/verification
-error.
+Without `--json` the human-readable summary prints all three verdicts. Exit codes:
+`0` = graded and not catastrophic (`Y` is approved; `Z` still needs a human
+decision), `2` = rejected (`⊥` or catastrophic), `1` = file/verification error.
 
 `BurhanVerifier.verify()` with the same `Essence`/`Accidents` is an acceptable
 equivalent only when no file exists; even then, write the code to a file and
@@ -154,6 +161,10 @@ Inspect these JSON fields, not just `grade`:
 
 - `safety.passed`, `safety.hard_failures`, `safety.reasons`
 - `craft.passed`, `craft.checks`, `craft.missing`, `craft.score`, `craft.libraries`
+- `aesthetics.passed`, `aesthetics.checks`, `aesthetics.m`, `aesthetics.order`,
+  `aesthetics.complexity`, `aesthetics.whitespace_ratio`,
+  `aesthetics.hierarchy_ratio`, `aesthetics.findings` (includes the exact
+  sterile finding when `C < 0.35`)
 - `is_catastrophic`, `failed_invariants`, `notes` (external-CSS/browser notes)
 
 ### Step E — Fix and re-verify until clean
@@ -166,17 +177,22 @@ If `is_catastrophic == True` or `grade == ⊥` (or the CLI exits `2`):
 3. Re-run Step D on the same path.
 4. Repeat until `grade` is `Y` **and** `is_catastrophic == False`.
 
-If `safety.passed` is true but `craft.passed` is false, the grade becomes `Z`.
-That is a useful diagnostic, **not** a craft-approved delivery: add the
-missing craft signal and re-verify. `Y` requires both gates. External CSS
-browser proof may repair Safety; it never repairs Craft.
+If `safety.passed` is true but `craft.passed` or `aesthetics.passed` is false,
+the grade becomes `Z`. That is a useful diagnostic, **not** an approved
+delivery: add the missing craft or composition signal and re-verify. `Y`
+requires all three gates. External CSS browser proof may repair Safety; it
+never repairs Craft or Aesthetics.
+
+`BrowserVerifier.capture_screenshot(html_code, out_path)` can produce a local
+screenshot for an external visual judge. The package makes no VLM call, sends
+no image anywhere, and never lets a model change the grade.
 
 ## Delivery rule
 
 Never finish a UI task without stating the verification result in the final
-answer: command run, exit code, grade, catastrophic flag, and both verdicts.
-If the gate never reached `Y`, say the artifact is NOT craft-approved — do not
-imply success.
+answer: command run, exit code, grade, catastrophic flag, and all three
+verdicts. If the gate never reached `Y`, say the artifact is NOT approved — do
+not imply success.
 
 ## Rationalizations to reject
 
@@ -189,6 +205,12 @@ imply success.
 - "I verified an earlier version" → verify the exact delivered file.
 - "I added GSAP from a CDN, craft is done" → libraries are recognized, not
   credited; the four craft checks must still pass.
+- "The page is safe and has an SVG, so it is done" → aesthetics still requires
+  enough `C`, balanced whitespace, and a readable type hierarchy.
+- "A high `M` proves it is beautiful" → a high `M` can mean `C` is nearly zero;
+  the `C >= 0.35` floor is mandatory.
+- "I sent the screenshot to a VLM and it liked it" → VLM judging is external;
+  it does not change the deterministic grade inside `tawatur`.
 - "This is a React/Mobile/email component, the CLI only reads HTML" → render or
   export it to HTML and verify that output.
 
@@ -198,6 +220,8 @@ imply success.
 - Novelty: `tawatur.qiyas_memory.VisualFingerprint`, `NoveltyState`
 - Analogy: `tawatur.qiyas_memory.load_default_store().find_cross_domain_analogy`
 - Craft: `tawatur.checks.slop.analyse_craft`, `detect_craft_libraries`
+- Aesthetics: `tawatur.checks.aesthetics.analyse_aesthetics`
+- Screenshots: `tawatur.checks.browser.BrowserVerifier.capture_screenshot`
 - Verifier: `tawatur.verifier.BurhanVerifier.verify()`
-- Grades: `Y` (safety **and** craft proven), `Z` (safe but uncrafted/unproven),
-  `Qy` (analogical), `⊥` (unverified), `BOT` (catastrophe)
+- Grades: `Y` (safety, craft, **and** aesthetics proven), `Z` (safe but a gate
+  failed), `Qy` (analogical), `⊥` (unverified), `BOT` (catastrophe)

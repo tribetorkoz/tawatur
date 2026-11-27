@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tawatur — a grade for every interface</title>
+<style>
+  :root {
+    --chalk: #E9E7E2;
+    --graphite: #3A3A38;
+    --yellow: #E4B429;
+    --rule: #B9B6AE;
+    --muted: #54544F;
+    --measure: 74rem;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--chalk); }
+  body {
+    margin: 0;
+    background: var(--chalk);
+    color: var(--graphite);
+    font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+  a:focus-visible, button:focus-visible {
+    outline: 3px solid var(--yellow);
+    outline-offset: 2px;
+  }
+  .sheet {
+    max-width: var(--measure);
+    margin: 0 auto;
+    padding: 24px 1.5rem 48px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 24px;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .brand {
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-size: 1.2rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 4px;
+  }
+  .masthead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 48px 0 32px;
+    border-bottom: 2px solid var(--yellow);
+  }
+  .eyebrow {
+    margin: 0 0 12px;
+    font-family: "IBM Plex Mono", Consolas, monospace;
+    font-size: 0.875rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  h1 {
+    margin: 0;
+    max-width: 20ch;
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-size: 2.0736rem;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    font-weight: 600;
+    overflow-wrap: break-word;
+  }
+  .lede {
+    margin: 0;
+    max-width: 46ch;
+    font-size: 1.2rem;
+    line-height: 1.5;
+  }
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: 24px;
+    padding: 8px 20px;
+    background: var(--graphite);
+    color: var(--chalk);
+    border-radius: 2px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .ledger {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding: 32px 0;
+  }
+  h2 {
+    margin: 0 0 16px;
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-size: 1.44rem;
+    line-height: 1.2;
+    font-weight: 600;
+  }
+  .steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--rule);
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: 16px;
+    align-items: baseline;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .step__no {
+    font-family: "IBM Plex Mono", Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .step__title { font-weight: 600; }
+  .step__text { margin: 4px 0 0; }
+  .provenance {
+    margin: 0;
+    padding: 20px;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+  }
+  .provenance dt {
+    margin-top: 12px;
+    font-family: "IBM Plex Mono", Consolas, monospace;
+    font-size: 0.875rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .provenance dd { margin: 4px 0 0; }
+  .grades { width: 100%; border-collapse: collapse; }
+  .grades caption { text-align: left; padding-bottom: 12px; }
+  .grades th, .grades td {
+    padding: 12px 8px;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    vertical-align: top;
+  }
+  .grades th { font-weight: 600; }
+  .grades td:first-child {
+    font-family: "IBM Plex Mono", Consolas, monospace;
+    font-size: 1.2rem;
+  }
+  .gate {
+    padding: 24px 0 32px;
+    border-top: 1px solid var(--rule);
+  }
+  .gate p { max-width: 60ch; }
+  code {
+    font-family: "IBM Plex Mono", Consolas, monospace;
+    font-size: 1rem;
+  }
+  .callout {
+    margin: 20px 0 0;
+    padding: 12px 16px;
+    border-left: 4px solid var(--yellow);
+    background: #F2F0EB;
+  }
+  footer {
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  @media (min-width: 52em) {
+    .sheet { padding: 32px 2.5rem 64px; }
+    h1 { font-size: 2.48832rem; }
+    .masthead {
+      grid-template-columns: minmax(0, 1.414fr) minmax(0, 1fr);
+      align-items: end;
+      gap: 48px;
+    }
+    .ledger {
+      grid-template-columns: minmax(0, 1.414fr) minmax(0, 1fr);
+      gap: 48px;
+    }
+  }
+  @media (max-width: 30em) {
+    .sheet { padding: 16px 1rem 32px; }
+    .step { grid-template-columns: 2rem minmax(0, 1fr); gap: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    a, button { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="topbar">
+    <span class="brand">tawatur</span>
+    <nav aria-label="Page sections">
+      <ul>
+        <li><a href="#method">Method</a></li>
+        <li><a href="#grade-scale">Grades</a></li>
+        <li><a href="#provenance">Provenance</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <div class="masthead">
+      <div>
+        <p class="eyebrow">UI quality layer &middot; offline &middot; zero runtime dependencies</p>
+        <h1>A grade, not a vibe.</h1>
+        <p class="lede">tawatur takes an interface apart: what it is for, what it merely wears, and what evidence supports it. Then it refuses to call the result good without proof.</p>
+        <a class="cta" href="#grade-scale">Inspect the grade</a>
+      </div>
+      <div>
+        <h2 style="margin-bottom:8px;">One question per screen</h2>
+        <p>What can be claimed about this artifact, and how strongly? The answer is a grade on a four-step lattice, not a score that quietly rounds up.</p>
+      </div>
+    </div>
+
+    <div class="ledger">
+      <section id="method" aria-labelledby="method-title">
+        <h2 id="method-title">The four moves</h2>
+        <ol class="steps">
+          <li class="step">
+            <span class="step__no">01</span>
+            <div>
+              <span class="step__title">Decompose</span>
+              <p class="step__text">Separate Essence — stakes, causes, audience — from Accidents, the ban list a model is not allowed to talk its way out of.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step__no">02</span>
+            <div>
+              <span class="step__title">Borrow from elsewhere</span>
+              <p class="step__text">Find a cause-matched reference outside the web: industrial design, print, craft, cartography. Take its tokens, not its decoration.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step__no">03</span>
+            <div>
+              <span class="step__title">Generate with restraint</span>
+              <p class="step__text">Build against the Essence and the borrowed tokens. Purple gradients, glass cards, and Inter-only grids are excluded before they start.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step__no">04</span>
+            <div>
+              <span class="step__title">Verify</span>
+              <p class="step__text">Run <code>python -m tawatur verify page.html --prompt "..."</code>. The command exits 0 only for Y or Z; catastrophic slop exits 2.</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <aside id="provenance" class="provenance" aria-label="Design provenance">
+        <h2>Design provenance</h2>
+        <dl>
+          <dt>Reference</dt>
+          <dd>Rams / Gugelot — Braun SK4 (1956)</dd>
+          <dt>Domain</dt>
+          <dd>Industrial design</dd>
+          <dt>Shared causes</dt>
+          <dd>Calm, functional clarity, precision</dd>
+          <dt>Palette</dt>
+          <dd>Appliance chalk, graphite housing, one yellow control</dd>
+          <dt>Type</dt>
+          <dd>Archivo for headings, IBM Plex Sans for text</dd>
+          <dt>Adaptation</dt>
+          <dd>Motion held at 320 ms; yellow used only at decisions.</dd>
+        </dl>
+      </aside>
+    </div>
+
+    <section id="grade-scale" class="gate" aria-labelledby="grades-title">
+      <h2 id="grades-title">What the four grades mean</h2>
+      <table class="grades">
+        <caption>A claim is only as strong as the ground beneath it.</caption>
+        <thead>
+          <tr><th scope="col">Grade</th><th scope="col">Ground</th><th scope="col">Delivery</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Y</td><td>Proven by repeated assertion</td><td>Deliver</td></tr>
+          <tr><td>Z</td><td>Heuristic, statically checked</td><td>Deliver with the caveat stated</td></tr>
+          <tr><td>Qy</td><td>Analogical only</td><td>Not a proof</td></tr>
+          <tr><td>&perp;</td><td>No ground, or catastrophic slop</td><td>Reject and rebuild</td></tr>
+        </tbody>
+      </table>
+      <p class="callout">A grade describes evidence about an artifact. It is not a certificate, an accessibility audit, or a legal claim.</p>
+    </section>
+  </main>
+
+  <footer>
+    tawatur · a cognitive UI quality layer · Not an accounting system. Not legal or design advice.
+  </footer>
+</div>
+</body>
+</html>

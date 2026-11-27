@@ -14,6 +14,7 @@ import pytest
 from tawatur.cli import main
 
 from conftest import SLOP_HTML
+from test_aesthetics import STERILE_HTML
 
 PROMPT = "a calm dashboard for on-call engineers"
 
@@ -40,6 +41,39 @@ def test_verify_subcommand_reports_a_passing_grade(tmp_path, capsys, clean_html)
     assert payload["safety"]["hard_failures"] == []
     assert payload["craft"]["passed"] is True
     assert payload["craft"]["checks"]["custom_graphic"] is True
+
+
+def test_verify_json_exposes_aesthetics(tmp_path, capsys, clean_html) -> None:
+    path = _write(tmp_path, clean_html)
+
+    code = main(["verify", str(path), "--prompt", PROMPT, "--json"])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert set(payload["aesthetics"]) == {
+        "passed",
+        "m",
+        "order",
+        "complexity",
+        "whitespace_ratio",
+        "hierarchy_ratio",
+        "checks",
+        "findings",
+    }
+
+
+def test_verify_json_exposes_the_exact_sterile_finding(tmp_path, capsys) -> None:
+    path = _write(tmp_path, STERILE_HTML)
+
+    code = main(["verify", str(path), "--prompt", PROMPT, "--json"])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert payload["grade"] == "Z"
+    assert (
+        "Safe but visually sterile: increase visual richness (SVG/Canvas/kinetic hierarchy)"
+        in payload["aesthetics"]["findings"]
+    )
 
 
 def test_verify_subcommand_fails_a_catastrophic_artifact(tmp_path, capsys) -> None:

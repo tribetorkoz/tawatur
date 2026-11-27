@@ -4,7 +4,7 @@
 
 `tawatur` is a deterministic-probabilistic **cognitive middleware layer** for UI code. It sits above any base LLM and governs its output through the Al-Mujtahid mathematical control equation.
 
-It is **not** a prompt wrapper. No system message is asked to "please avoid bad design." The judgement happens in code: a lattice grade, a statistical safety bound, an anti-slop catalogue, an evidence store, an objective function, a fallback gate, and (since **v0.2.0**, the v2 craft release) a separate **craft** gate. `Y` requires both Safety and Craft to pass.
+It is **not** a prompt wrapper. No system message is asked to "please avoid bad design." The judgement happens in code: a lattice grade, a statistical safety bound, an anti-slop catalogue, an evidence store, an objective function, a fallback gate, a **craft** gate (v0.2.0), and (since **v0.3.0**) a separate **computational-aesthetics** gate. `Y` requires Safety, Craft, and Aesthetics to pass.
 
 The two claims it exists to prove:
 
@@ -62,7 +62,7 @@ prompt
   -> decompose     essence | accidents        (abstractor.py)
   -> qiyas         non-web reference -> tokens (qiyas_memory.py)
   -> generate      one artifact per direction  (generator.py)
-  -> verify        safety + craft, rho_lcb, Cat(a) (verifier.py)
+  -> verify        safety + craft + aesthetics, rho_lcb, Cat(a) (verifier.py)
   -> decide        select | explore | fallback | ask (controller.py)
   -> report        human-readable ledger       (engine.py / cli.py)
 ```
@@ -92,16 +92,17 @@ The controller **never relaxes a constraint** to make `F` non-empty. An empty `F
 BOT < QY < Z < Y
 ```
 
-`Y` is the only deliverable grade. `compute_lfp_grade()` evaluates claims by least fixed point; `check_mutawatir()` checks whether a claim chain is recursively sound. The verifier now reports two independent verdicts:
+`Y` is the only deliverable grade. `compute_lfp_grade()` evaluates claims by least fixed point; `check_mutawatir()` checks whether a claim chain is recursively sound. The verifier reports three independent verdicts:
 
 - `result.safety` — contrast, layout, semantics, tap targets, catastrophe, and runtime proof when CSS is external.
 - `result.craft` — custom graphic, kinetic motion, typographic hierarchy, and zero generic repetition.
+- `result.aesthetics` — Birkhoff `M = O / C`, visual richness, whitespace balance, and typographic hierarchy.
 
-A safe but generic artifact gets `Z`, not `Y`. External CSS browser proof repairs Safety only; it never repairs Craft. Craft failures downgrade `Y` to `Z`; safety catastrophes still reach `BOT`.
+A safe but generic artifact gets `Z`, not `Y`; so does a safe but visually sterile one. External CSS browser proof repairs Safety only; it never repairs Craft or Aesthetics. Any of the three gate failures downgrades `Y` to `Z`; safety catastrophes still reach `BOT`.
 
 ### Safety bound
 
-`rho_lcb` is a Clopper-Pearson lower confidence bound with Bonferroni-corrected alpha, computed in pure Python (`numerics/stats.py`). The verifier distinguishes:
+`rho_lcb` is a Bayesian beta lower bound by default; high-stakes policies force a Clopper-Pearson lower bound with Bonferroni-corrected alpha. Both are computed in pure Python (`numerics/stats.py`). The verifier distinguishes:
 
 - **measured** assertions (optional Playwright backend), and
 - **proven-by-construction** assertions (structural CSS proof).
@@ -121,6 +122,25 @@ A page can be mathematically safe and still be generic. `analyse_craft()` requir
 
 The 2026 stack (GSAP 3.13+ with `ScrollTrigger`/`SplitText`/`MorphSVG`/`DrawSVG`, Lenis, Anime.js, Culori or `oklch()`, Three.js/WebGL or Canvas, CSS Grid/Subgrid) is recognized by `detect_craft_libraries()` but never credited on its own. Asymmetric architecture, overlapping editorial layers, deliberate negative space, and domain-real content are expected in the delivered artifact.
 
+### Computational aesthetics (v0.3.0)
+
+A page can be safe and crafted yet still be a sterile form. `analyse_aesthetics()` measures composition from HTML/CSS alone:
+
+```text
+M = O / max(C, 0.05)      accepted 0.8 <= M <= 3.0
+C >= 0.35
+h1 / body >= 2.0
+0.08 <= whitespace_ratio <= 0.55
+```
+
+`O` rewards alignment and a modular spacing/type scale; `C` requires semantic regions, a custom SVG/Canvas mark, a restrained accent palette, and real motion with a reduced-motion guard. A page with almost no `C` fails even when `M` is high, with the exact finding:
+
+```text
+Safe but visually sterile: increase visual richness (SVG/Canvas/kinetic hierarchy)
+```
+
+Aesthetics stays separate from Safety and Craft: it never creates a catastrophe and never changes a `BOT`. Browser measurements may refine type evidence; they are not required. `BrowserVerifier.capture_screenshot(html_code, out_path)` writes a full-page screenshot for an **external** visual judge. The package makes no VLM call, sends no image anywhere, and does not let a model alter a grade.
+
 ### Novelty memory
 
 Each reference carries a `VisualFingerprint` on three axes: **movement**, **color temperature**, and **font pairing**. Passing a `NoveltyState` to `find_cross_domain_analogy()` or `orthogonal_directions()` prevents any axis from repeating consecutively. The built-in `isnad.json` holds 12 radically different directions, including Swiss Bauhaus, Cybernetic HUD / Dark Telemetry, Editorial Brutalism, Tactile Braun Hardware, Japanese Wabi-Sabi Paper, Kinetic Glassmorphism, Art Deco Geometric, and Organic Biomorphic.
@@ -135,13 +155,14 @@ Each reference carries a `VisualFingerprint` on three axes: **movement**, **colo
 | `tawatur/abstractor.py` | `EssenceAccidentDecomposer.decompose(prompt) -> (Essence, Accidents)` |
 | `tawatur/qiyas_memory.py` | `IsnadMemoryStore`, `VisualFingerprint`, `NoveltyState`, novelty-aware `find_cross_domain_analogy(essence, novelty_state=...)` |
 | `tawatur/checks/slop.py` | `analyse_craft(source)`, `detect_craft_libraries(source)`, `CRAFT_CHECKS` |
-| `tawatur/verifier.py` | `BurhanVerifier.verify(ui_code, essence) -> VerifyResult(safety, craft, rho_lcb, is_catastrophic, grade)` |
+| `tawatur/checks/aesthetics.py` | `analyse_aesthetics(html_code, browser_measurements=None) -> AestheticsAnalysis` |
+| `tawatur/verifier.py` | `BurhanVerifier.verify(ui_code, essence) -> VerifyResult(safety, craft, aesthetics, rho_lcb, is_catastrophic, grade)` |
 | `tawatur/controller.py` | `MujtahidUIController.decide(state) -> Decision`, `compute_evoi()`, `safe_fallback()` |
 | `tawatur/llm_adapter.py` | `BaseLLMAdapter` ABC + Scripted / OpenAI / Anthropic adapters |
 | `tawatur/engine.py` | `TawaturEngine.run()` and `.evaluate()` |
 | `tawatur/cli.py` | `python -m tawatur --prompt "..."` |
 
-`VerifyResult` is still iterable as `rho_lcb, is_catastrophic, grade = verifier.verify(...)`, and now also exposes `.safety`, `.craft`, `safety.passed`, `craft.passed`, and `craft.missing`. The CLI `--json` output includes the same two verdict objects.
+`VerifyResult` is still iterable as `rho_lcb, is_catastrophic, grade = verifier.verify(...)`, and now also exposes `.safety`, `.craft`, `.aesthetics`, their `passed` flags, and `craft.missing`. The CLI `--json` output includes all three verdict objects, including `aesthetics.m`, `order`, `complexity`, `whitespace_ratio`, `hierarchy_ratio`, and `checks`.
 
 ---
 
@@ -151,7 +172,7 @@ Each reference carries a `VisualFingerprint` on three axes: **movement**, **colo
 python -m pytest
 ```
 
-Current result: **273 passed**. The suite includes the two integration proofs in `tests/test_integration.py`, the v2 gates in `tests/test_deep_craft.py` / `tests/test_novelty.py`, and the release-hardening checks in `tests/test_release_hardening.py`:
+Current result: **290 passed**. The suite includes the two integration proofs in `tests/test_integration.py`, the v2 gates in `tests/test_deep_craft.py` / `tests/test_novelty.py`, the aesthetics gates in `tests/test_aesthetics.py` / `tests/test_browser_screenshot.py`, the CLI contract in `tests/test_cli_verify.py`, and the release-hardening checks in `tests/test_release_hardening.py`:
 
 - `test_slop_artifact_is_bot_and_catastrophic`
 - `test_engine_never_selects_slop_even_when_it_is_free`
@@ -168,5 +189,6 @@ Run a single file with `python -m pytest tests/test_verifier.py`.
 - The anti-slop catalogue is a named, editable list (`catalogue.py`), not a claim about every possible bad design.
 - A single-cause essence returns `None` from `find_cross_domain_analogy()` by design: there is not enough cause structure to derive an analogy safely. Use three or more causes for a positive match.
 - Customer prompts and generated code are not used to train any model.
+- The screenshot hook is local-only: no VLM call, upload, or external network request happens inside `tawatur`.
 
 See `docs/2026-11-26-tawatur-design.md` for the reasoning behind the constants and gates.

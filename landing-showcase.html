@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="tawatur: طبقة تحكّم تت فوق أي نموذج لغوي، تفكّر في جوهر الواجهة، تستعير من مراجع غير ويب، ثم ترفض التسليم بلا دليل مُدرّج.">
+<meta name="theme-color" content="#E9E7E2">
+<meta name="color-scheme" content="light">
+<title>tawatur — درجة لكل واجهة، لا مجرد انطباع</title>
+<style>
+  :root {
+    /* Braun SK4 derived tokens — chalk, graphite, one yellow control */
+    --chalk: #E9E7E2;
+    --graphite: #3A3A38;
+    --yellow: #E4B429;
+    --rule: #B9B6AE;
+    --muted: #54544F;
+    --dark: #1F1F1E;
+    --light: #F2F0EB;
+
+    /* true 1.25 modular scale */
+    --t-m1: 0.64rem;
+    --t0: 0.8rem;
+    --t1: 1rem;
+    --t2: 1.25rem;
+    --t3: 1.5625rem;
+    --t4: 1.953125rem;
+    --t5: 2.44140625rem;
+    --t6: 3.0517578125rem;
+    --t7: 3.814697265625rem;
+    --t8: 4.76837158203125rem;
+
+    /* 8 px spacing spine */
+    --s1: 8px;
+    --s2: 16px;
+    --s3: 24px;
+    --s4: 32px;
+    --s5: 48px;
+    --s6: 72px;
+
+    --asym: 1.414;
+    --radius: 2px;
+    --motion: 320ms;
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --measure: 78rem;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html {
+    background: #E9E7E2;
+    scroll-behavior: smooth;
+  }
+  body {
+    margin: 0;
+    background: #E9E7E2;
+    color: #3A3A38;
+    font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", "Segoe UI", Tahoma, sans-serif;
+    font-size: var(--t1);
+    line-height: 1.68;
+  }
+  h1, h2, h3 {
+    margin: 0;
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-weight: 600;
+    line-height: 1.14;
+  }
+  h1 { font-size: var(--t7); max-width: 18ch; overflow-wrap: break-word; }
+  h2 { font-size: var(--t5); }
+  h3 { font-size: var(--t3); }
+  p { margin: 0 0 var(--s2); }
+  ul, ol { margin: 0; padding: 0; }
+  a {
+    color: inherit;
+    text-decoration-color: #B9B6AE;
+    text-underline-offset: 0.22em;
+  }
+  a:focus-visible, summary:focus-visible {
+    outline: 3px solid #E4B429;
+    outline-offset: 2px;
+  }
+  code, pre, .mono {
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  }
+  .mono {
+    font-size: var(--t0);
+    letter-spacing: 0.1em;
+    color: #54544F;
+  }
+  .mono--on-dark {
+    display: inline-block;
+    padding: 4px 8px;
+    background: #E4B429;
+    color: #3A3A38;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t0);
+    letter-spacing: 0.1em;
+  }
+
+  .sheet {
+    max-width: var(--measure);
+    margin-inline: auto;
+    padding: var(--s3) var(--s3) var(--s6);
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s3);
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: var(--s2);
+    border-bottom: 1px solid #B9B6AE;
+  }
+  .brand {
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-size: var(--t3);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .brand small {
+    display: block;
+    color: #54544F;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t0);
+    letter-spacing: 0.08em;
+  }
+  .nav-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1) var(--s2);
+    list-style: none;
+  }
+  .nav-list a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 2px;
+    font-size: var(--t0);
+  }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s4);
+    margin-top: var(--s4);
+    padding: var(--s5) var(--s4);
+    background: #1F1F1E;
+    color: #E9E7E2;
+    border-radius: var(--radius);
+  }
+  .hero h1 { color: inherit; }
+  .hero__lede {
+    max-width: 54ch;
+    margin-top: var(--s3);
+    font-size: var(--t3);
+    line-height: 1.45;
+    color: inherit;
+  }
+  .hero__note {
+    max-width: 62ch;
+    margin-top: var(--s2);
+    font-size: var(--t1);
+    color: inherit;
+  }
+  .hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    margin-top: var(--s4);
+  }
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: var(--s1) var(--s3);
+    background: #3A3A38;
+    color: #E9E7E2;
+    border: 1px solid #B9B6AE;
+    border-radius: var(--radius);
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease), border-color var(--motion) var(--ease);
+  }
+  .cta:hover, .cta:focus-visible {
+    background: #E4B429;
+    color: #3A3A38;
+    border-color: #E4B429;
+  }
+  .cta--bright {
+    background: #E4B429;
+    color: #3A3A38;
+    border-color: #E4B429;
+  }
+  .cta--bright:hover, .cta--bright:focus-visible {
+    background: #E9E7E2;
+    color: #3A3A38;
+    border-color: #E9E7E2;
+  }
+
+  .ladder {
+    align-self: end;
+    padding: var(--s3);
+    background: #3A3A38;
+    color: #E9E7E2;
+    border: 1px solid #B9B6AE;
+    border-radius: var(--radius);
+  }
+  .ladder h2 { font-size: var(--t2); margin-bottom: var(--s2); }
+  .ladder ol { list-style: none; border-top: 1px solid #B9B6AE; }
+  .ladder li {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: var(--s2);
+    align-items: baseline;
+    padding: var(--s1) 0;
+    border-bottom: 1px solid #B9B6AE;
+  }
+  .ladder b {
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t2);
+    text-align: center;
+  }
+  .grade-y { background: #E4B429; color: #3A3A38; padding: 2px 6px; border-radius: var(--radius); }
+  .grade-z { background: #3A3A38; color: #E9E7E2; }
+  .grade-q { background: #B9B6AE; color: #3A3A38; padding: 2px 6px; border-radius: var(--radius); }
+  .grade-b { background: #1F1F1E; color: #E9E7E2; padding: 2px 6px; border-radius: var(--radius); }
+  .ladder p { margin: var(--s2) 0 0; font-size: var(--t0); }
+
+  .thesis {
+    margin-top: var(--s4);
+    padding: var(--s3) var(--s4);
+    background: #E4B429;
+    color: #3A3A38;
+    border-radius: var(--radius);
+  }
+  .thesis h2 { font-size: var(--t3); }
+  .thesis p { max-width: 84ch; margin: 0; }
+
+  .section {
+    padding-block: var(--s6);
+    border-bottom: 1px solid #B9B6AE;
+  }
+  .section__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s2);
+    margin-bottom: var(--s4);
+  }
+  .section__head p {
+    max-width: 76ch;
+    margin: 0;
+    color: #54544F;
+    font-size: var(--t2);
+  }
+
+  .flow { list-style: none; border-top: 1px solid #B9B6AE; }
+  .flow li {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr);
+    gap: var(--s2);
+    padding: var(--s3) 0;
+    border-bottom: 1px solid #B9B6AE;
+  }
+  .flow__no {
+    color: #54544F;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t1);
+  }
+  .flow h3 { font-size: var(--t2); margin-bottom: 4px; }
+  .flow p { max-width: 78ch; margin: 0; }
+  .flow code {
+    padding: 2px 5px;
+    background: #F2F0EB;
+    color: #3A3A38;
+    border-radius: var(--radius);
+    font-size: var(--t0);
+  }
+
+  .equation {
+    margin-top: var(--s4);
+    padding: var(--s4);
+    background: #1F1F1E;
+    color: #E9E7E2;
+    border-radius: var(--radius);
+  }
+  .equation h3 { font-size: var(--t2); }
+  .equation p { max-width: 82ch; }
+  .equation .op {
+    background: #1F1F1E;
+    color: #E4B429;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t1);
+  }
+  .equation pre {
+    margin: var(--s3) 0 0;
+    padding: var(--s3);
+    background: #3A3A38;
+    color: #E9E7E2;
+    border-radius: var(--radius);
+    font-size: var(--t0);
+    line-height: 1.8;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s4);
+  }
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--t0);
+  }
+  caption {
+    padding-bottom: var(--s2);
+    color: #54544F;
+    font-size: var(--t0);
+    text-align: right;
+  }
+  th, td {
+    padding: var(--s2);
+    border-bottom: 1px solid #B9B6AE;
+    text-align: right;
+    vertical-align: top;
+  }
+  th { color: #54544F; font-weight: 600; }
+  td code {
+    padding: 2px 5px;
+    background: #F2F0EB;
+    color: #3A3A38;
+    border-radius: var(--radius);
+    font-size: var(--t0);
+  }
+
+  .refs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s2);
+    list-style: none;
+  }
+  .refs li {
+    padding: var(--s2);
+    border: 1px solid #B9B6AE;
+    border-radius: var(--radius);
+  }
+  .refs b {
+    display: block;
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-size: var(--t1);
+  }
+  .refs span {
+    display: block;
+    margin-top: 4px;
+    color: #54544F;
+    font-size: var(--t0);
+  }
+  .provenance {
+    margin-top: var(--s4);
+    padding: var(--s3);
+    background: #F2F0EB;
+    color: #3A3A38;
+    border-left: 4px solid #E4B429;
+    border-radius: var(--radius);
+  }
+  .provenance dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); margin: 0; }
+  .provenance dt {
+    color: #54544F;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t0);
+    letter-spacing: 0.08em;
+  }
+  .provenance dd { margin: 4px 0 0; }
+  .scale-mark {
+    display: block;
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-size: var(--t6);
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  .bans { list-style: none; counter-reset: ban; border-top: 1px solid #B9B6AE; }
+  .bans li {
+    counter-increment: ban;
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 1.414fr);
+    gap: var(--s2);
+    padding: var(--s1) 0;
+    border-bottom: 1px solid #B9B6AE;
+  }
+  .bans li::before {
+    content: counter(ban, decimal-leading-zero);
+    color: #54544F;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t0);
+  }
+  .bans code {
+    font-size: var(--t0);
+    overflow-wrap: anywhere;
+  }
+  .bans span { color: #54544F; font-size: var(--t0); }
+
+  .rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+  }
+  .rail dt {
+    color: #54544F;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t0);
+    letter-spacing: 0.08em;
+  }
+  .rail dd { margin: 4px 0 0; }
+  .rail dd p { font-size: var(--t0); }
+
+  .code {
+    margin: var(--s3) 0;
+    padding: var(--s3);
+    background: #F2F0EB;
+    color: #3A3A38;
+    border: 1px solid #B9B6AE;
+    border-left: 4px solid #E4B429;
+    border-radius: var(--radius);
+    font-size: var(--t0);
+    line-height: 1.8;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .codes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+  }
+
+  .evidence {
+    padding: var(--s4);
+    background: #F2F0EB;
+    color: #3A3A38;
+    border-radius: var(--radius);
+  }
+  .evidence h3 { font-size: var(--t2); }
+  .evidence dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); margin: 0; }
+  .evidence .label {
+    display: block;
+    background: #F2F0EB;
+    color: #54544F;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+    font-size: var(--t0);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .evidence dd { margin: 4px 0 0; }
+  .evidence dd p { margin: 0; font-size: var(--t0); }
+
+  .callout {
+    margin-top: var(--s4);
+    padding: var(--s3);
+    background: #F2F0EB;
+    color: #3A3A38;
+    border-left: 4px solid #E4B429;
+    border-radius: var(--radius);
+  }
+
+  .faq { border-top: 1px solid #B9B6AE; }
+  .faq details { border-bottom: 1px solid #B9B6AE; }
+  .faq summary {
+    padding: var(--s3) 0;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after {
+    content: " +";
+    color: #54544F;
+    font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  }
+  .faq details[open] summary::after { content: " −"; }
+  .faq details p { max-width: 82ch; padding-bottom: var(--s3); margin: 0; color: #54544F; }
+
+  .install {
+    margin-top: var(--s4);
+    padding: var(--s5) var(--s4);
+    background: #3A3A38;
+    color: #E9E7E2;
+    border-radius: var(--radius);
+  }
+  .install h2 { color: inherit; font-size: var(--t4); }
+  .install p { max-width: 72ch; color: inherit; }
+  .install .code {
+    background: #1F1F1E;
+    color: #E9E7E2;
+    border-color: #B9B6AE;
+    border-left-color: #E4B429;
+  }
+
+  footer {
+    margin-top: var(--s6);
+    padding-top: var(--s3);
+    border-top: 1px solid #B9B6AE;
+    color: #54544F;
+    font-size: var(--t0);
+  }
+  footer p { margin: 0; }
+
+  @media (min-width: 52em) {
+    .sheet { padding: var(--s4) var(--s5) var(--s6); }
+    .hero {
+      grid-template-columns: minmax(0, var(--asym)fr) minmax(0, 1fr);
+      gap: var(--s5);
+    }
+    .section__head {
+      grid-template-columns: minmax(0, var(--asym)fr) minmax(0, 1fr);
+      align-items: end;
+      gap: var(--s5);
+    }
+    .split {
+      grid-template-columns: minmax(0, var(--asym)fr) minmax(0, 1fr);
+      gap: var(--s5);
+    }
+    .rail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); }
+    .codes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
+    .provenance dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .evidence dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 64em) {
+    .refs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 72em) {
+    .refs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (max-width: 40em) {
+    .sheet { padding: var(--s2) var(--s2) var(--s5); }
+    .hero { padding: var(--s4) var(--s2); }
+    .bans li { grid-template-columns: 2.5rem minmax(0, 1fr); }
+    .bans li span { grid-column: 2; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    a, summary, .cta { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="topbar">
+    <div class="brand">tawatur<small>طبقة تحكّم على واجهات المستخدم</small></div>
+    <nav aria-label="أقسام الصفحة">
+      <ul class="nav-list">
+        <li><a href="#thesis">الفكرة</a></li>
+        <li><a href="#pipeline">المسار</a></li>
+        <li><a href="#grades">الدرجات</a></li>
+        <li><a href="#qiyas">المراجع</a></li>
+        <li><a href="#verify">التحقق</a></li>
+        <li><a href="#faq">أسئلة</a></li>
+        <li><a href="#install">التثبيت</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <span class="mono--on-dark" dir="ltr">COGNITIVE MIDDLEWARE / 01</span>
+        <h1 id="hero-title">النموذج يقترح. الكود يقرّر.</h1>
+        <p class="hero__lede">tawatur طبقة تحكّم رياضية فوق أي نموذج لغوي. لا يوجد هنا نموذج «موثوق». النموذج مصدر اقتراحات فقط، والدرجة والحدّ الآمن وقائمة المحظورات تُحسب في الكود قبل أن تُسمح القطعة بالخروج.</p>
+        <p class="hero__note">ليست حزمة توجيهات تقول «رجاءً تجنّب التصميم السيئ». هناك شبكة درجات، وحدّ ثقة أدنى، وكتالوج أخطاء مُسمّاة، ومخزن أدلة، ودالة هدف، وباب بديل عند الفشل.</p>
+        <div class="hero__actions">
+          <a class="cta cta--bright" href="#verify">شغّل التحقق</a>
+          <a class="cta" href="#pipeline">اقرأ المسار الكامل</a>
+        </div>
+      </div>
+      <aside class="ladder" aria-labelledby="ladder-title">
+        <h2 id="ladder-title">سلّم اليقين</h2>
+        <ol>
+          <li><b class="grade-y">Y</b><span>برهان أو تواتر؛ تُسلَّم.</span></li>
+          <li><b class="grade-z">Z</b><span>براهين ثابتة مع تحفّظ إرشادي؛ تُسلَّم مع بيان التحفّظ.</span></li>
+          <li><b class="grade-q">Qy</b><span>قياس بمرجع غير ويب فقط؛ ليس برهاناً.</span></li>
+          <li><b class="grade-b">&perp;</b><span>بلا سند، أو كارثة؛ تُرفض وتُعاد.</span></li>
+        </ol>
+        <p dir="ltr">&perp; &lt; Qy &lt; Z &lt; Y</p>
+      </aside>
+    </section>
+
+    <section id="thesis" class="thesis" aria-labelledby="thesis-title">
+      <h2 id="thesis-title">الادّعاءان اللذان وُجدت لتثبتَهما</h2>
+      <p>الأول: القطعة النمطية لنتائج الذكاء الاصطناعي — تدرّج بنفسجي، وخط Inter، وبطاقة زجاجية في الوسط، وشبكة ثلاثية — تُدرَّج <code dir="ltr">BOT</code> وتُوسَم بالكارثة ولا تُختار أبداً. الثاني: تصميم مشتق من مرجع غير ويب ومُبني من رموزه يُدرَّج <code dir="ltr">Y</code> ويُختار، ويظل ناجحاً في التشغيل الكامل وفي سطر الأوامر.</p>
+    </section>
+
+    <section id="pipeline" class="section" aria-labelledby="pipeline-title">
+      <div class="section__head">
+        <h2 id="pipeline-title">المسار: من الطلب إلى سجلّ القرار</h2>
+        <p>كل خطوة لها وحدة كود واحدة ومخرج قابل للفحص. لا تُدمج الأسباب بالنتيجة، ولا يُخفى التحفّظ داخل الدرجة.</p>
+      </div>
+      <ol class="flow">
+        <li>
+          <span class="flow__no" dir="ltr">01</span>
+          <div>
+            <h3>التفكيك — <span class="mono" dir="ltr">abstractor.py</span></h3>
+            <p>يفصل <strong>الجوهر</strong> (المخاطر، الأسباب، الجمهور، القيود الوظيفية) عن <strong>العوارض</strong> (قائمة المنع). المخاطر يقرّرها النظام، لا النموذج ولا المستخدم.</p>
+          </div>
+        </li>
+        <li>
+          <span class="flow__no" dir="ltr">02</span>
+          <div>
+            <h3>القياس — <span class="mono" dir="ltr">qiyas_memory.py</span></h3>
+            <p>يبحث عن مرجع خارج الويب يشارك الجوهر في الأسباب، ثم يأخذ رموزه: اللوحة، الخط، المقياس، المسافة، الإيقاع. لا يأخذ زخرفه. إن لم يكن هناك سبب كافٍ يقول «لا قياس» ولا يخترع مزاجاً.</p>
+          </div>
+        </li>
+        <li>
+          <span class="flow__no" dir="ltr">03</span>
+          <div>
+            <h3>التوليد — <span class="mono" dir="ltr">generator.py</span></h3>
+            <p>قطعة واحدة لكل اتجاه، مبنية على الرموز المسترجعة وقائمة المنع. المحرك الأساسي قابل للتبديل عبر <code>BaseLLMAdapter</code>؛ وبدونه يعمل <code>TokenTemplateGenerator</code> دون شبكة.</p>
+          </div>
+        </li>
+        <li>
+          <span class="flow__no" dir="ltr">04</span>
+          <div>
+            <h3>التحقق — <span class="mono" dir="ltr">verifier.py</span></h3>
+            <p>يحسب الدرجة و<code>rho_lcb</code> و<code>Cat(a)</code>. يفرّق بين ما قيس في متصفح حقيقي وما أثبتَته البنية الثابتة، ولا يسمح لأحدهما بالادّعاء باسم الآخر.</p>
+          </div>
+        </li>
+        <li>
+          <span class="flow__no" dir="ltr">05</span>
+          <div>
+            <h3>القرار — <span class="mono" dir="ltr">controller.py</span></h3>
+            <p><code>select</code> أو <code>explore</code> أو <code>fallback</code> أو <code>ask</code>. لا يُرخي أي قيد كي تظهر مجموعة مقبولة؛ الفراغ معلومة، لا عائق يُدار بالتجاهل.</p>
+          </div>
+        </li>
+        <li>
+          <span class="flow__no" dir="ltr">06</span>
+          <div>
+            <h3>التقرير — <span class="mono" dir="ltr">engine.py / cli.py</span></h3>
+            <p>سجلّ بشري يظهر فيه الجوهر والعوارض والمرجع وجدول المرشّحات ودفة القرار ودرجات الادّعاءات عند نقطة ثابتة دنيا.</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="equation" aria-labelledby="equation-title">
+        <h3 id="equation-title">معادلة التحكّم — <span class="mono--on-dark" dir="ltr">AL-MUJTAHID</span></h3>
+        <p><span class="op" dir="ltr">a*</span> هو أفضل فعل مسموح. إن كانت المجموعة <span class="op" dir="ltr">F</span> فارغة لا يُخفَّض الشرط؛ يُشترى اتجاه جديد أو يُطرح سؤال.</p>
+        <pre dir="ltr">a* = argmin J(a)                  if F is non-empty
+   = argmax EVOI(e)               if F is empty and EVOI* &gt; 0
+   = a_fb                         otherwise
+
+F    = { a | grade(a) &gt;= stakes floor
+           and rho_lcb(a) &gt;= epsilon
+           and (not catastrophic(a) or safe-by-construction(a)) }
+J(a) = cost / budget + gamma * complexity_loss(a)
+EVOI(e) = p_feasible * expected_utility - cost(e)</pre>
+        <p><span class="op" dir="ltr">a_fb</span> صفحة آمنة دنيا، أو سؤال توضيح حين تكون المخاطر عالية والطلب ناقصاً.</p>
+      </div>
+    </section>
+
+    <section id="grades" class="section" aria-labelledby="grades-title">
+      <div class="section__head">
+        <h2 id="grades-title">الدرجات والحدّ الآمن: معنى الأرقام</h2>
+        <p>الدرجة تُخبرك بقوة السند، والحدّ الأدنى يُخبرك بكمّ الفحوص التي نجحت فعلاً. لا يُستبدل أحدهما بالآخر.</p>
+      </div>
+      <div class="split">
+        <div class="table-wrap">
+          <table>
+            <caption>شبكة درجات مغلقة؛ الترتيب تصاعدي</caption>
+            <thead>
+              <tr><th scope="col">الرمز</th><th scope="col">السند</th><th scope="col">الحكم</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code dir="ltr">Y</code></td><td>برهان حتمي أو تواتر <span class="mono" dir="ltr">Mutawātir</span></td><td>تُسلَّم</td></tr>
+              <tr><td><code dir="ltr">Z</code></td><td>دعم إرشادي عالي الثقة بعد فحص ثابت</td><td>تُسلَّم مع ذكر التحفّظ</td></tr>
+              <tr><td><code dir="ltr">Qy</code></td><td>اشتقاق قياسي من مرجع غير ويب</td><td>ليس برهاناً؛ لا تُسلَّم وحدها</td></tr>
+              <tr><td><code dir="ltr">&perp;</code></td><td>غير مُتحقَّق منه أو كارثي</td><td>تُرفض</td></tr>
+            </tbody>
+          </table>
+          <p class="callout"><code>compute_lfp_grade()</code> تحسب الادّعاءات بنقطة ثابتة دنيا؛ و<code>check_mutawatir()</code> تتحقق من أن سلسلة الادّعاءات لا تدور حول نفسها. دورة بلا سند أرضي تبقى عند <code dir="ltr">&perp;</code> — وهذا سلوك مقصود.</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption>حدّ <code dir="ltr">epsilon</code> حسب المخاطر</caption>
+            <thead>
+              <tr><th scope="col">المخاطر</th><th scope="col">epsilon</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>LOW</td><td><code dir="ltr">0.55</code></td></tr>
+              <tr><td>MEDIUM</td><td><code dir="ltr">0.70</code></td></tr>
+              <tr><td>HIGH</td><td><code dir="ltr">0.82</code></td></tr>
+              <tr><td>CRITICAL</td><td><code dir="ltr">0.90</code></td></tr>
+            </tbody>
+          </table>
+          <p class="callout"><code>rho_lcb</code> حدّ ثقة أدنى بحساب Bayesian beta في الوضع العادي، وClopper-Pearson إجباري عند <code>HIGH</code> و<code>CRITICAL</code>، مع تصحيح ألفا بونفروني. عند <code dir="ltr">n=35</code> أقصى حدّ ممكن هو <code dir="ltr">0.918</code>؛ إن كان <code dir="ltr">epsilon</code> أعلى من ذلك فالخطأ في إعداد السياسة، لا في التصميم.</p>
+        </div>
+      </div>
+      <div class="evidence" aria-label="ما الذي يُعدّ دليلاً">
+        <h3>أربعة أشياء لا تُخلط</h3>
+        <dl>
+          <div><dt dir="ltr">FACT / MEASURED</dt><dd><p>نتيجة فحص قابل للتكرار: تباين لوني، عرض أفقي، اسم متاح لقارئ الشاشة. في المتصفح تكون قياساً؛ في الوضع الثابت تكون برهاناً بالبنية.</p></dd></div>
+          <div><dt dir="ltr">RETRIEVED</dt><dd><p>مقطع أو رمز مسترجع من مرجع غير ويب عبر <code>IsnadMemoryStore</code>، مع اسم المرجع ومجاله.</p></dd></div>
+          <div><dt dir="ltr">DRAFT</dt><dd><p>اقتراح النموذج. يُعرض ويُحرَّر، لكنه لا يرفع الدرجة وحده مهما بدا مقنعاً.</p></dd></div>
+          <div><dt dir="ltr">DECISION</dt><dd><p>اختيار المتحكم مُقيَّد بالمجموعة <code>F</code>، مسجَّل في التقرير مع السبب والبديل المرفوض.</p></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="qiyas" class="section" aria-labelledby="qiyas-title">
+      <div class="section__head">
+        <h2 id="qiyas-title">ذاكرة القياس: اثنا عشر مرجعاً غير ويبي</h2>
+        <p>المخزن المحمول في <code dir="ltr">tawatur/data/isnad.json</code>. الاختيار يتم بالمشاركة في الأسباب، لا بالتشابه السطحي؛ ولهذا لا يكفي سبب واحد لإنتاج قياس.</p>
+      </div>
+      <ul class="refs">
+        <li><b dir="ltr">Ando — Church of the Light</b><span dir="ltr">architecture / 1989 — ضوء واحد وفراغ محسوب.</span></li>
+        <li><b dir="ltr">Müller-Brockmann — Grid Systems</b><span dir="ltr">print / 1981 — شبكة صارمة بلا زخرفة.</span></li>
+        <li><b dir="ltr">Rams / Gugelot — Braun SK4</b><span dir="ltr">industrial / 1956 — هيئة أداتية ولون واحد للتحكم.</span></li>
+        <li><b dir="ltr">Hilfiker — SBB station clock</b><span dir="ltr">industrial / 1944 — قراءة فورية بلا تزيين.</span></li>
+        <li><b dir="ltr">Ryōan-ji — ma (間)</b><span dir="ltr">architecture — الفراغ بين الأشياء كعنصر نظام.</span></li>
+        <li><b dir="ltr">Timurid cobalt tilework</b><span dir="ltr">architecture — لوحة محدودة ونظام تكرار.</span></li>
+        <li><b dir="ltr">Bauhaus — Itten / Bayer</b><span dir="ltr">design-education — علاقات لونية وطباعة وظيفية.</span></li>
+        <li><b dir="ltr">Shaker meeting-house furniture</b><span dir="ltr">craft — الجمال تابع للاستعمال.</span></li>
+        <li><b dir="ltr">Ordnance Survey — 1:25 000</b><span dir="ltr">cartography — طبقات معلومات لا صورة.</span></li>
+        <li><b dir="ltr">Noguchi — Akari</b><span dir="ltr">sculpture / 1951 — مادة وضوء بدل سطح لامع.</span></li>
+        <li><b dir="ltr">Vermeer — tonal interior</b><span dir="ltr">painting — درجة لونية واحدة من نافذة واحدة.</span></li>
+        <li><b dir="ltr">Boro — indigo mending</b><span dir="ltr">textile — أثر الاستعمال لا الجديد المصطنع.</span></li>
+      </ul>
+      <div class="provenance">
+        <h3>رموز هذه الصفحة نفسها</h3>
+        <dl>
+          <div><dt dir="ltr">REFERENCE</dt><dd>Rams / Gugelot — Braun SK4 (1956) · industrial · similarity 0.38</dd></div>
+          <div><dt dir="ltr">SHARED CAUSES</dt><dd>calm · focus · functional_clarity · hierarchy_by_scale · precision</dd></div>
+          <div><dt dir="ltr">PALETTE</dt><dd>طباشير أداتي <code dir="ltr">#E9E7E2</code>، غرافيت <code dir="ltr">#3A3A38</code>، أصفر تحكّم واحد <code dir="ltr">#E4B429</code>.</dd></div>
+          <div><dt dir="ltr">TYPE / GRID</dt><dd><strong class="scale-mark" dir="ltr">1.25</strong>Archivo + IBM Plex Sans · شبكة 8 أعمدة · فجوة 24px · نصف قطر 2px.</dd></div>
+          <div><dt dir="ltr">MOTION</dt><dd>320ms بتخميد <code dir="ltr">cubic-bezier(0.4, 0, 0.2, 1)</code>، ويُوقف كاملاً مع <code dir="ltr">prefers-reduced-motion</code>.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="catalogue" class="section" aria-labelledby="catalogue-title">
+      <div class="section__head">
+        <h2 id="catalogue-title">كتالوج العوارض: تسعة عشر نمطاً مُسمّى</h2>
+        <p>قائمة قابلة للتحرير في <code dir="ltr">catalogue.py</code>، لا ادّعاءً شاملاً عن كل تصميم سيئ. كل نمط له معرّف ووزن وسبب يُعرض في التقرير.</p>
+      </div>
+      <ol class="bans">
+        <li><code dir="ltr">violet-saas-hex</code><span>لون بنفسجي افتراضي للوحة SaaS.</span></li>
+        <li><code dir="ltr">gradient-text</code><span>نص مملوء بتدرّج؛ يضحي بالقراءة من أجل الحداثة.</span></li>
+        <li><code dir="ltr">neon-glow</code><span>توهّج نيون يقرأ كلوحة لعبة قديمة.</span></li>
+        <li><code dir="ltr">pure-black-on-white</code><span>أسود خالص على أبيض خالص بلا نظام نغمي.</span></li>
+        <li><code dir="ltr">glassmorphism</code><span>تمويه زجاجي يكلف معالجة ويُضعف التباين.</span></li>
+        <li><code dir="ltr">floating-card-shadow</code><span>ظل متطابق على كل سطح؛ لا هرمية إذن.</span></li>
+        <li><code dir="ltr">three-column-feature-grid</code><span>شبكة ثلاثية متطابقة لم يُسأل فيها عن المطلوب قوله.</span></li>
+        <li><code dir="ltr">pill-radius-everywhere</code><span>استدارة كاملة تُمحو الفرق بين زر وسطح.</span></li>
+        <li><code dir="ltr">zindex-9999</code><span>حل التراص بالتصعيد لا بالبنية.</span></li>
+        <li><code dir="ltr">transition-all</code><span>تحريك كل شيء يحرّك ما لا ينبغي تحريكه.</span></li>
+        <li><code dir="ltr">outline-none</code><span>إزالة حلقة التركيز تُزيل مستخدمي لوحة المفاتيح.</span></li>
+        <li><code dir="ltr">lorem-ipsum</code><span>نص حشو في قطعة جاهزة يعني قطعة غير منتهية.</span></li>
+        <li><code dir="ltr">generic-marketing-copy</code><span>أفعال تصلح لأي منتج، فلا تصلح لأي منتج.</span></li>
+        <li><code dir="ltr">ai·powered·badge</code><span>تسمية الآلية بدل نتيجة العمل.</span></li>
+        <li><code dir="ltr">emoji-as-icon</code><span>رموز تعبيرية تختلف بين المنصات ولا تحمل نظاماً.</span></li>
+        <li><code dir="ltr">stock-photo-host</code><span>صورة مستضافة من موقع حشو قد تُختفي غداً.</span></li>
+        <li><code dir="ltr">random-avatar-service</code><span>وجوه لا أحد يملكها تُقدَّم كعملاء.</span></li>
+        <li><code dir="ltr">font-family-no-fallback</code><span>خط بلا بديل يعني صفحة بيضاء عند حجب المزوّد.</span></li>
+        <li><code dir="ltr">important-spam</code><span>أربعة <code>!important</code> فأكثر معركة خصوصية لا ورقة أنماط.</span></li>
+      </ol>
+      <p class="callout">الصفحة التي تقرأها الآن نموذج واجهة مكتوب ضد هذه القائمة: بلا تدرّجات، بلا زجاج، بلا ظلال، بلا شبكة ثلاثية، بلا رموز تعبيرية، وبحلقة تركيز مرئية.</p>
+    </section>
+
+    <section id="verify" class="section" aria-labelledby="verify-title">
+      <div class="section__head">
+        <h2 id="verify-title">التحقق وسطر الأوامر</h2>
+        <p>الأمر يتحقّق من الملف الذي ستُسلّمه فعلاً، لا من نسخة سابقة. الخروج <code dir="ltr">0</code> يعني <code dir="ltr">Y</code> أو <code dir="ltr">Z</code>؛ و<code dir="ltr">2</code> يعني كارثة أو <code dir="ltr">&perp;</code>؛ و<code dir="ltr">1</code> يعني خطأ ملف أو تحقق.</p>
+      </div>
+      <div class="codes">
+        <pre class="code" dir="ltr">python -m tawatur verify landing-showcase.html \
+  --prompt "صفحة هبوط تقنية كبيرة عن tawatur" \
+  --json</pre>
+        <pre class="code" dir="ltr">python -m tawatur --prompt "a calm dashboard for on-call engineers"
+python -m tawatur --prompt "..." --json
+python -m tawatur --prompt "..." --out report.md \
+  --save-code delivered.html</pre>
+        <pre class="code" dir="ltr">from tawatur.engine import TawaturEngine
+
+result = TawaturEngine().run("a calm dashboard")
+print(result.decision.kind)           # select
+print(result.delivered.grade.symbol)  # Y
+print(result.report())</pre>
+        <pre class="code" dir="ltr">pip install -e .
+pip install -e ".[browser]"
+playwright install chromium</pre>
+      </div>
+
+      <dl class="rail">
+        <div><dt dir="ltr">SLOP / CATALOGUE</dt><dd><p>يمرّ على الأنماط المُسمّاة، ويكشف تدرّجات الألوان المحظورة، والبطاقة المركزية في كامل الشاشة، وفوضى أحجام الخطوط، وتكرار البطاقات الثلاث، وتشتّت اللوحة، وحذف حلقة التركيز، وغياب تقليل الحركة، وغياب وسم منفذ العرض.</p></dd></div>
+        <div><dt dir="ltr">LAYOUT</dt><dd><p>يفحص <code>box-sizing</code>، ووجود نقطة تضييق، وثبات الأبعاد الأفقية، وإخفاء الفيض. يقدّم برهاناً بالبنية في الوضع الثابت، أو قياساً حقيقياً عند 375px في وضع المتصفح.</p></dd></div>
+        <div><dt dir="ltr">A11Y</dt><dd><p>لغة المستند، العنوان، بدائل الصور، أسماء العناصر التفاعلية، روابط بلا <code>href</code>، ترتيب العناوين، وتركيز مرئي.</p></dd></div>
+        <div><dt dir="ltr">CONTRAST</dt><dd><p>يقيس نسبة التباين لكل زوج لوني يمكن حله من الورقة، ويُسقط حدّ <code>4.5:1</code> للنص العادي و<code>3:1</code> للنص الكبير، ويُشدّد إلى <code>7:1</code> عند المخاطر العالية.</p></dd></div>
+        <div><dt dir="ltr">ASSERTIONS / BOUND</dt><dd><p>كل فحص تجربة برنولي مستقلة. النسبة ليست «100%»؛ عند 40 فحصاً ناجحاً يكون الحدّ الأدنى نحو <code>0.93</code> بثقة 95%، وعند 6 يكون نحو <code>0.61</code> مهما بدت النتيجة واثقة.</p></dd></div>
+        <div><dt dir="ltr">EXTERNAL CSS RULE</dt><dd><p>إذا كان CSS خارجياً ولم يقِس المتصفح، تُنزَّل <code>Y</code> إلى <code>Z</code>. لا يُسمح لورقة أنماط غير مقروءة أن تدّعي برهاناً ثابتاً.</p></dd></div>
+      </dl>
+      <p class="callout">قاعدة الإصلاح: حين يفشل التحقق تُصلح القطعة نفسها. لا تُخفَّض العتبة، ولا يُعطَّل الفحص، ولا تُستبدل القطعة بأخرى قبل الفحص.</p>
+    </section>
+
+    <section id="decisions" class="section" aria-labelledby="decisions-title">
+      <div class="section__head">
+        <h2 id="decisions-title">قرارات المتحكم</h2>
+        <p>القرار ليس تذوّقاً. هو نتيجة لمجموعة <code>F</code> ودالة الهدف وقيمة المعلومة، مع باب بديل دائم.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>أنواع القرار الأربعة</caption>
+          <thead>
+            <tr><th scope="col">القرار</th><th scope="col">الشرط</th><th scope="col">المخرج</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code dir="ltr">select</code></td><td>المجموعة <code>F</code> غير فارغة</td><td>أقل مرشّح في <code>J(a)</code></td></tr>
+            <tr><td><code dir="ltr">explore</code></td><td><code>F</code> فارغة و<code>EVOI*</code> موجب</td><td>اتجاه جديد بأعلى قيمة معلومة</td></tr>
+            <tr><td><code dir="ltr">fallback</code></td><td>لا مرشّح ولا قيمة معلومة موجبة</td><td><code>a_fb</code>؛ صفحة آمنة دنيا</td></tr>
+            <tr><td><code dir="ltr">ask</code></td><td>مخاطر عالية وطلب ناقص</td><td>سؤال توضيح قبل أي توليد</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="callout">المتحكم لا يُرضي النموذج. إن كانت كل المرشّحات كارثية فالنتيجة رفض، حتى لو كانت التكلفة صفراً — وهذا أحد اختبارات التكامل في المجموعة.</p>
+    </section>
+
+    <section id="contracts" class="section" aria-labelledby="contracts-title">
+      <div class="section__head">
+        <h2 id="contracts-title">عقود الوحدات والاختبارات</h2>
+        <p>السطح العام صغير ومعروف؛ لكل وحدة عقد واحد يمكن استدعاؤه مباشرة.</p>
+      </div>
+      <div class="split">
+        <div class="table-wrap">
+          <table>
+            <caption>عقود الوحدات</caption>
+            <thead>
+              <tr><th scope="col">الوحدة</th><th scope="col">العقد</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code dir="ltr">lattice.py</code></td><td><code>Grade</code> · <code>compute_lfp_grade()</code> · <code>check_mutawatir()</code></td></tr>
+              <tr><td><code dir="ltr">abstractor.py</code></td><td><code>EssenceAccidentDecomposer.decompose(prompt)</code></td></tr>
+              <tr><td><code dir="ltr">qiyas_memory.py</code></td><td><code>IsnadMemoryStore</code> · <code>find_cross_domain_analogy(essence)</code></td></tr>
+              <tr><td><code dir="ltr">verifier.py</code></td><td><code>BurhanVerifier.verify(...)</code> → <code>rho_lcb</code> · <code>is_catastrophic</code> · <code>grade</code></td></tr>
+              <tr><td><code dir="ltr">controller.py</code></td><td><code>MujtahidUIController.decide(state)</code> · <code>compute_evoi()</code> · <code>safe_fallback()</code></td></tr>
+              <tr><td><code dir="ltr">llm_adapter.py</code></td><td><code>BaseLLMAdapter</code> + Scripted / OpenAI / Anthropic</td></tr>
+              <tr><td><code dir="ltr">engine.py</code></td><td><code>TawaturEngine.run()</code> · <code>.evaluate()</code></td></tr>
+              <tr><td><code dir="ltr">cli.py</code></td><td><code>python -m tawatur --prompt "..."</code> · <code>verify &lt;file&gt;</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <p class="mono">TEST SUITE / LOCAL</p>
+          <p><code dir="ltr">python -m pytest</code> — المجموعة المحلية الحالية: <strong>246 ناجحاً</strong>. من ضمنها إثباتا التكامل: القطعة النمطية تُدرَّج <code>BOT</code> وتُوسَم كارثة، والمحرك لا يختارها حتى لو كانت مجانية، والتشغيل الكامل يختار مرشّحاً ناجحاً ويُبلغ عنه عبر CLI.</p>
+          <p><code dir="ltr">python -m pytest tests/test_verifier.py</code> لتشغيل ملف التحقق وحده، و<code dir="ltr">tests/test_cli_verify.py</code> لتغطية أمر <code>verify</code> الجديد.</p>
+          <p class="callout">الاختبارات كتبت أولاً ففشلت، ثم نُفّذ أمر <code>verify</code> حتى نجح. نفس ترتيب الصفحة: لا ادّعاء قبل إثبات.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="boundaries" class="section" aria-labelledby="boundaries-title">
+      <div class="section__head">
+        <h2 id="boundaries-title">الحدود التي لا تُتجاوز</h2>
+        <p>ما لا تفعله tawatur أهمّ مما تفعله؛ لأن الدرجة بلا حدود تتحول إلى شعار.</p>
+      </div>
+      <ul class="flow">
+        <li><span class="flow__no" dir="ltr">01</span><div><h3>لا تكاملات ERP حيّة</h3><p>لا اتصال بمحاسبة أو رواتب، ولا كتابة عكسية، ولا مزامنة تغييرات. المدخلات ملفات أو نص فقط.</p></div></li>
+        <li><span class="flow__no" dir="ltr">02</span><div><h3>لا شهادة امتثال</h3><p>الدرجة قول عن قطعة واجهة، ليست شهادة تدقيق، ولا رأياً قانونياً أو محاسبياً، ولا حكماً في قبول تكلفة.</p></div></li>
+        <li><span class="flow__no" dir="ltr">03</span><div><h3>الكتالوج ليس كونياً</h3><p>قائمة مُسمّاة قابلة للتحرير، لا ادّعاء أنها تستوعب كل تصميم سيئ.</p></div></li>
+        <li><span class="flow__no" dir="ltr">04</span><div><h3>السبب المفرد لا قياس معه</h3><p>إن كان الجوهر سبباً واحداً يعيد <code>find_cross_domain_analogy()</code> قيمة <code>None</code>؛ لا يُخترع مرجع لملء الفراغ.</p></div></li>
+        <li><span class="flow__no" dir="ltr">05</span><div><h3>لا تدريب على بيانات العملاء</h3><p>الطلبات والكود المولّد لا تُستخدم لتدريب أي نموذج خارجي.</p></div></li>
+      </ul>
+    </section>
+
+    <section id="faq" class="section" aria-labelledby="faq-title">
+      <div class="section__head">
+        <h2 id="faq-title">أسئلة تُطرح كثيراً</h2>
+        <p>إجابات قصيرة، لأن الغرض من الصفحة أن تُقرأ لا أن تُقنع بالكلام.</p>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>هل tawatur مجرد توجيه أفضل للنموذج؟</summary>
+          <p>لا. التوجيه جزء من التوليد فقط. الحكم يقع بعد التوليد في كود مستقل: شبكة درجات، وحدّ ثقة، وكتالوج، ومتحكم يملك حق الرفض.</p>
+        </details>
+        <details>
+          <summary>هل Y تعني أن الواجهة «متوافقة» أو «معتمدة»؟</summary>
+          <p>لا. Y تعني أن كل ثابت مطلوب قام، وأن لا كارثة، وأن الحدّ الأدنى قاطع العتبة. لا تعني شهادة جهة، ولا تدقيقاً، ولا حكماً قانونياً.</p>
+        </details>
+        <details>
+          <summary>لماذا تُقبل Z أصلاً؟</summary>
+          <p>لأن البراهين الأساسية قائمة، لكن تحفّظاً إرشادياً واحداً ما زال قائماً. تُسلَّم مع ذكر التحفّظ في التقرير؛ لا تُخفى في الدرجة.</p>
+        </details>
+        <details>
+          <summary>هل يحتاج مفتاح API أو اتصالاً بالشبكة؟</summary>
+          <p>لا. النواة مكتبة قياسية فقط، والتشغيل دون محرك لغوي يستخدم المولّد الحتمي. متصفح Playwright اختياري ولا يلزم للاختبارات.</p>
+        </details>
+        <details>
+          <summary>لماذا لا تُختار القطعة النمطية حتى لو كانت مجانية؟</summary>
+          <p>لأن <code>F</code> تشترط الدرجة والحدّ الآمن وعدم الكارثة. التكلفة تدخل <code>J(a)</code> بعد دخول المرشّح، لا قبل الشرط.</p>
+        </details>
+        <details>
+          <summary>ماذا لو لم يجد القياس مرجعاً مناسباً؟</summary>
+          <p>يُقال ذلك صراحة. غياب المرجع معلومة، وفراغ النتيجة لا يُملأ ب«مزاج» اخترعه النموذج.</p>
+        </details>
+        <details>
+          <summary>ما الفرق بين البرهان الثابت والقياس بالمتصفح؟</summary>
+          <p>البرهان الثابت يستنتج استحالة الفيض من الورقة. القياس يراه عند عرض معين. كلاهما مفيد، لكن أحدهما لا ينتحل اسم الآخر.</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="install" class="install" aria-labelledby="install-title">
+      <h2 id="install-title">ابدأ بسطر واحد</h2>
+      <p>Python 3.10 أو أعلى. النواة مكتبة قياسية، والتثبيت من المستودع المحلي لا يحتاج مفتاحاً. شغّل طلباً، ثم تحقّق من ملفك، ثم اقرأ السجل قبل أن تُسلّم.</p>
+      <pre class="code" dir="ltr">pip install -e C:\Users\Dell\Downloads\تواتر
+python -m tawatur --prompt "واجهة هادئة لسجل الحوادث" --json
+python -m tawatur verify landing-showcase.html --prompt "..." --json</pre>
+      <div class="hero__actions">
+        <a class="cta cta--bright" href="#pipeline">ارجع إلى المسار</a>
+        <a class="cta" href="#grades">راجع الدرجات</a>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <p>tawatur · طبقة تحكّم على واجهات المستخدم · ليست نظاماً محاسبياً، ولا استشارة قانونية أو محاسبية، ولا خدمة تدقيق أو تأكيد.</p>
+  </footer>
+
+</div>
+</body>
+</html>

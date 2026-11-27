@@ -143,6 +143,18 @@ def _verify_to_json(path: Path, prompt: str, result) -> dict:
             "score": result.craft.score,
             "libraries": list(result.craft.libraries),
         },
+        "aesthetics": {
+            "passed": result.aesthetics.passed,
+            "m": result.aesthetics.m,
+            "order": result.aesthetics.order,
+            "complexity": result.aesthetics.complexity,
+            "whitespace_ratio": result.aesthetics.whitespace_ratio,
+            "hierarchy_ratio": result.aesthetics.hierarchy_ratio,
+            "checks": dict(result.aesthetics.checks),
+            "findings": [
+                f.detail for f in result.findings if f.check_id.startswith("aesthetics-")
+            ],
+        },
         "notes": list(result.notes),
         "summary": result.summary(),
     }

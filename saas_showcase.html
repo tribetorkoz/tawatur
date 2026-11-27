@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AETHER-OS — Autonomous Orbital Telemetry</title>
+<meta name="description" content="A read-only control layer for orbital and deep-tech telemetry. Correlate vehicle, ground-segment and payload streams into one ruled record.">
+<style>
+@font-face {
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-2zI.ttf") format("truetype");
+  font-family: "Instrument Serif,"
+}
+@font-face {
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zATiw.ttf") format("truetype");
+  font-family: "Instrument Serif,"
+}
+@font-face {
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n5ig.ttf") format("truetype");
+  font-family: "IBM Plex Mono,"
+}
+@font-face {
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3twJ8lc.ttf") format("truetype");
+  font-family: "IBM Plex Mono,"
+}
+@font-face {
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3vAO8lc.ttf") format("truetype");
+  font-family: "IBM Plex Mono,"
+}
+
+:root {
+  --void: #101114;
+  --carbon: #191b1f;
+  --graphite: #24272c;
+  --bone: #F2EEE3;
+  --bone-dim: #C6C1B5;
+  --bone-mute: #918D84;
+  --signal: #E8A33D;
+  --signal-hot: #F5C46A;
+  --void-oklch: oklch(0.1779 0.0064 271.0);
+  --carbon-oklch: oklch(0.2217 0.0084 264.4);
+  --graphite-oklch: oklch(0.2718 0.0102 260.7);
+  --bone-oklch: oklch(0.9492 0.0152 90.2);
+  --bone-dim-oklch: oklch(0.8116 0.0175 88.0);
+  --bone-mute-oklch: oklch(0.6442 0.0140 86.9);
+  --signal-oklch: oklch(0.7649 0.1399 72.9);
+  --signal-hot-oklch: oklch(0.8459 0.1217 81.1);
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --space-32: 8rem;
+  --type-step: 1.25;
+  --measure: 82rem;
+  --display: "Instrument Serif,", "Baskerville", "Palatino Linotype", Georgia, serif;
+  --technical: "IBM Plex Mono,", "Cascadia Mono", Consolas, "Courier New", monospace;
+  --beat: 160ms;
+  --curve: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: #101114;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  background: #101114;
+  color: #F2EEE3;
+  font-family: "IBM Plex Mono,", "Cascadia Mono", Consolas, monospace;
+  font-size: 1rem;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p, dl, dd, dt, ol, ul { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+a { color: #F2EEE3; text-decoration: none; }
+button { font: inherit; color: #F2EEE3; }
+canvas, output { color: #F2EEE3; }
+:focus-visible { outline: 2px solid #E8A33D; outline-offset: 3px; }
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 1.5rem;
+  z-index: 20;
+  padding: 0.75rem 1rem;
+  background: #E8A33D;
+  color: #101114;
+}
+.skip-link:focus { top: 1rem; }
+
+.shell {
+  width: 100%;
+  max-width: var(--measure);
+  margin: 0 auto;
+}
+
+.micro {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.meta {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.lede {
+  font-size: 1.25rem;
+  line-height: 1.55;
+  color: #C6C1B5;
+  text-wrap: pretty;
+}
+
+.signal-text { color: #E8A33D; }
+.dim-text { color: #918D84; }
+
+/* -- masthead ----------------------------------------------------------- */
+.masthead {
+  border-bottom: 1px solid #24272c;
+  padding: 1.5rem 0;
+}
+.masthead-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.65fr);
+  gap: 1.5rem;
+  align-items: center;
+}
+.wordmark {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.wordmark span { color: #E8A33D; }
+.masthead-status { color: #918D84; }
+.status-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: #E8A33D;
+  margin-right: 0.5rem;
+}
+.masthead-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: flex-end;
+  color: #C6C1B5;
+}
+.masthead-nav a {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--beat) var(--curve), color var(--beat) var(--curve);
+}
+.masthead-nav a:hover { border-color: #E8A33D; color: #F2EEE3; }
+
+/* -- hero --------------------------------------------------------------- */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 3rem;
+  align-items: start;
+  padding: 6rem 1.5rem 4rem;
+}
+.hero-copy { padding-top: 1.5rem; }
+.hero-index {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  color: #E8A33D;
+  margin-bottom: 2rem;
+}
+.hero-index::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #24272c;
+}
+h1 {
+  font-family: "Instrument Serif,", "Baskerville", Georgia, serif;
+  font-size: clamp(2.25rem, 1rem + 5vw, 5.5rem);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  max-width: 18ch;
+}
+h1 em {
+  font-style: italic;
+  color: #E8A33D;
+}
+.hero .lede {
+  max-width: 46ch;
+  margin-top: 2rem;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 3rem;
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-height: 44px;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid #E8A33D;
+  color: #101114;
+  background: #E8A33D;
+  transition: background-color var(--beat) var(--curve), color var(--beat) var(--curve), transform var(--beat) var(--curve);
+}
+.action:hover { background: #F5C46A; border-color: #F5C46A; }
+.action:active { transform: scale(0.98); }
+.action--quiet {
+  background: #101114;
+  color: #F2EEE3;
+  border-color: #24272c;
+}
+.action--quiet:hover { border-color: #E8A33D; color: #E8A33D; background: #101114; }
+.hero-boundary {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid #24272c;
+  color: #918D84;
+  max-width: 44ch;
+}
+
+/* -- hero viewport ------------------------------------------------------ */
+.viewport-frame {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  min-height: 18rem;
+  border: 1px solid #24272c;
+  background: #191b1f;
+  overflow: clip;
+}
+.orbit-sigil {
+  position: absolute;
+  inset: 12%;
+  width: 76%;
+  height: 76%;
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity var(--beat) var(--curve);
+}
+.orbit-live .orbit-sigil { opacity: 0.28; }
+#orbit-canvas {
+  grid-area: 1 / 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.viewport-caption {
+  grid-area: 2 / 1;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid #24272c;
+  background: #191b1f;
+  color: #C6C1B5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: space-between;
+}
+.readout {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #24272c;
+}
+.readout div { min-width: 0; }
+.readout dt { color: #918D84; }
+.readout dd { color: #F2EEE3; font-size: 1.25rem; }
+.readout .hot { color: #E8A33D; }
+
+/* -- architecture field ------------------------------------------------- */
+.section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 0.16fr) minmax(0, 0.84fr);
+  gap: 1.5rem;
+  padding: 3rem 1.5rem 2rem;
+  border-top: 1px solid #24272c;
+}
+.section-head .index { color: #E8A33D; padding-top: 0.5rem; }
+h2 {
+  font-family: "Instrument Serif,", "Baskerville", Georgia, serif;
+  font-size: clamp(1.75rem, 1rem + 2vw, 3rem);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+.section-head p { margin-top: 1rem; max-width: 52ch; }
+
+.field-wrap { padding: 0 1.5rem 6rem; }
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr) minmax(0, 1fr);
+  grid-template-areas:
+    "ingest ingest correlate"
+    "ledger handoff correlate";
+  gap: 1rem;
+}
+.module {
+  position: relative;
+  min-height: 16rem;
+  padding: 1.5rem;
+  border: 1px solid #24272c;
+  background: #191b1f;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 160ms var(--curve), transform 160ms var(--curve), border-color 160ms var(--curve);
+}
+.module.seen { opacity: 1; transform: translateY(0); }
+.module:hover { border-color: #E8A33D; }
+.module--ingest { grid-area: ingest; }
+.module--correlate { grid-area: correlate; }
+.module--ledger { grid-area: ledger; }
+.module--handoff { grid-area: handoff; }
+.module-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: space-between;
+  color: #918D84;
+}
+.module h3 {
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: 1.25;
+  margin-top: 1.5rem;
+}
+.module p { margin-top: 1rem; max-width: 48ch; color: #C6C1B5; }
+.diagram { display: block; width: 100%; height: 8rem; margin-top: 1.5rem; }
+.trace {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation: trace 2.4s var(--curve) forwards;
+}
+@keyframes trace { to { stroke-dashoffset: 0; } }
+.diagram text { fill: #918D84; font-family: "IBM Plex Mono,", "Cascadia Mono", Consolas, monospace; font-size: 10px; letter-spacing: 0.08em; }
+.record-list { margin-top: 1.5rem; border-top: 1px solid #24272c; }
+.record-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #24272c;
+  color: #C6C1B5;
+}
+.record-list b { color: #E8A33D; font-weight: 500; }
+
+/* -- capabilities ledger ------------------------------------------------ */
+.envelope { padding: 0 1.5rem 6rem; }
+.envelope-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 1.58fr);
+  gap: 3rem;
+  border-top: 1px solid #24272c;
+  padding-top: 2rem;
+}
+.envelope-note { color: #918D84; max-width: 32ch; }
+.ledger li {
+  display: grid;
+  grid-template-columns: minmax(0, 0.12fr) minmax(0, 0.58fr) minmax(0, 0.3fr);
+  gap: 1rem;
+  align-items: baseline;
+  padding: 1.5rem 0;
+  border-bottom: 1px solid #24272c;
+}
+.ledger .idx { color: #E8A33D; }
+.ledger h3 { font-size: 1.25rem; font-weight: 500; }
+.ledger p { color: #918D84; margin-top: 0.5rem; }
+.ledger .unit { color: #F2EEE3; text-align: right; font-size: 1.25rem; }
+
+/* -- configuration ------------------------------------------------------ */
+.configuration { padding: 0 1.5rem 6rem; }
+.configuration-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3rem;
+  border-top: 1px solid #24272c;
+  padding-top: 2rem;
+}
+.price-switch {
+  display: inline-flex;
+  border: 1px solid #24272c;
+  margin-bottom: 2rem;
+}
+.price-switch button {
+  min-height: 44px;
+  padding: 0.75rem 1.25rem;
+  background: #101114;
+  border: 0;
+  color: #918D84;
+  cursor: pointer;
+  transition: background-color var(--beat) var(--curve), color var(--beat) var(--curve);
+}
+.price-switch button + button { border-left: 1px solid #24272c; }
+.price-switch button[aria-pressed="true"] { background: #E8A33D; color: #101114; }
+.price-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1rem; }
+.price-value {
+  font-family: "Instrument Serif,", "Baskerville", Georgia, serif;
+  font-size: clamp(3rem, 1rem + 4vw, 5.5rem);
+  line-height: 1;
+  color: #F2EEE3;
+}
+.price-unit { color: #918D84; }
+.price-note { color: #C6C1B5; margin-top: 1rem; max-width: 42ch; }
+.inclusions { border-top: 1px solid #24272c; }
+.inclusions li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #24272c;
+  color: #C6C1B5;
+}
+.inclusions b { color: #F2EEE3; font-weight: 500; }
+
+/* -- closing signal ----------------------------------------------------- */
+.closing { padding: 0 1.5rem 6rem; }
+.signal-line {
+  border: 1px solid #E8A33D;
+  padding: 3rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.45fr);
+  gap: 2rem;
+  align-items: end;
+}
+.signal-line p { margin-top: 1rem; max-width: 48ch; }
+.signal-line .action { justify-self: end; }
+
+/* -- footer ------------------------------------------------------------- */
+footer {
+  border-top: 1px solid #24272c;
+  padding: 2rem 1.5rem 3rem;
+}
+.footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  color: #918D84;
+}
+.footer-grid b { color: #C6C1B5; font-weight: 500; }
+.footer-boundary { margin-top: 2rem; color: #918D84; max-width: 76ch; }
+
+@media (max-width: 860px) {
+  .masthead-inner { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .masthead-nav { justify-content: flex-start; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding: 3rem 1.5rem; }
+  .hero-copy { padding-top: 0; }
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "ingest" "correlate" "ledger" "handoff";
+  }
+  .section-head { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding: 3rem 1.5rem 2rem; }
+  .envelope-grid, .configuration-grid, .signal-line { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .signal-line { padding: 2rem; }
+  .signal-line .action { justify-self: start; }
+  .ledger li { grid-template-columns: minmax(0, 0.12fr) minmax(0, 0.88fr); }
+  .ledger .unit { grid-column: 2; text-align: left; }
+  .footer-grid { grid-template-columns: minmax(0, 1fr); }
+  .readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trace { animation: none; stroke-dashoffset: 0; }
+  .module, .action, .masthead-nav a, .price-switch button, .orbit-sigil { transition: none; }
+  .module { opacity: 1; transform: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="masthead shell">
+  <div class="masthead-inner">
+    <div class="wordmark">AETHER<span>·</span>OS <span class="micro dim-text">/ CONTROL LAYER</span></div>
+    <div class="micro masthead-status"><span class="status-dot"></span>TEL NOMINAL / UTC 14:22:06</div>
+    <nav class="masthead-nav micro" aria-label="Primary">
+      <a href="#architecture">01 Architecture</a>
+      <a href="#capabilities">02 Envelope</a>
+      <a href="#pricing">03 Config</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero shell" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <div class="hero-index micro">ORBITAL SYSTEMS / READ-ONLY RECORD</div>
+      <h1 id="hero-title">Telemetry that holds its <em>shape</em> under pressure.</h1>
+      <p class="lede">AETHER-OS correlates vehicle, ground-segment and payload streams into one ruled record. Every figure carries a source, a timestamp and a confidence band.</p>
+      <div class="hero-actions">
+        <a class="action" href="#signal-close">Request access <span aria-hidden="true">-&gt;</span></a>
+        <a class="action action--quiet" href="#architecture">Read the architecture <span aria-hidden="true">-&gt;</span></a>
+      </div>
+      <p class="hero-boundary micro">SIMULATED FEED / NO FLIGHT AUTHORITY / NO COMMAND PATH TO VEHICLE</p>
+    </div>
+
+    <div class="hero-viewport">
+      <div class="viewport-frame" id="orbit-viewport">
+        <canvas id="orbit-canvas" role="img" aria-label="Simulated orbital telemetry: wireframe vehicle, orbital rings and tracking sweep">Orbital telemetry display. Wireframe vehicle with orbital rings and live tracking sweep.</canvas>
+        <svg class="orbit-sigil" viewBox="0 0 200 200" aria-hidden="true">
+          <path d="M4 4 H28 M4 4 V28 M196 196 H172 M196 196 V172" fill="none" stroke="#E8A33D" stroke-width="2"></path>
+          <path d="M100 4 V196 M4 100 H196" fill="none" stroke="#24272c" stroke-width="1"></path>
+          <circle cx="100" cy="100" r="66" fill="none" stroke="#24272c" stroke-width="1"></circle>
+          <ellipse cx="100" cy="100" rx="88" ry="32" fill="none" stroke="#E8A33D" stroke-width="1" transform="rotate(-24 100 100)"></ellipse>
+          <path d="M100 58 L134 79 L134 121 L100 142 L66 121 L66 79 Z" fill="none" stroke="#C6C1B5" stroke-width="1"></path>
+          <path d="M66 79 L134 121 M134 79 L66 121 M100 58 L100 142" fill="none" stroke="#24272c" stroke-width="1"></path>
+          <circle cx="100" cy="100" r="3" fill="#E8A33D"></circle>
+        </svg>
+        <div class="viewport-caption micro">
+          <span>VIEW / LEO-04</span>
+          <span class="signal-text">SIMULATED TELEMETRY</span>
+        </div>
+      </div>
+      <dl class="readout" id="hero-readout" aria-label="Simulated telemetry readout">
+        <div><dt class="micro">ALT KM</dt><dd id="r-alt">412.8</dd></div>
+        <div><dt class="micro">VEL M/S</dt><dd id="r-vel">7,661</dd></div>
+        <div><dt class="micro">LINK DB</dt><dd class="hot" id="r-link">-92.4</dd></div>
+        <div><dt class="micro">PHASE DEG</dt><dd id="r-phase">118.6</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="architecture" aria-labelledby="architecture-title">
+    <div class="section-head shell">
+      <div class="index micro">01 / FIELD</div>
+      <div>
+        <h2 id="architecture-title">Architecture</h2>
+        <p class="lede">Four layers, one chain of custody. A value is not promoted until its source and transform are recorded alongside it.</p>
+      </div>
+    </div>
+    <div class="field-wrap shell">
+      <div class="field">
+        <article class="module module--ingest" data-module>
+          <div class="module-head micro"><span>LAYER 01</span><span>INGEST</span></div>
+          <h3>Acquire at native cadence</h3>
+          <p>Housekeeping, attitude and payload frames arrive on separate clocks. Each frame is bound to a source ID and a receipt time before anything is derived.</p>
+          <svg class="diagram" viewBox="0 0 360 96" role="img" aria-label="Three telemetry sources converging into one timestamped frame record">
+            <path class="trace" d="M4 18 H120 L180 48 L356 48" fill="none" stroke="#C6C1B5" stroke-width="1"></path>
+            <path class="trace" d="M4 48 H180" fill="none" stroke="#E8A33D" stroke-width="1"></path>
+            <path class="trace" d="M4 78 H120 L180 48" fill="none" stroke="#C6C1B5" stroke-width="1"></path>
+            <circle cx="180" cy="48" r="4" fill="#E8A33D"></circle>
+            <text x="4" y="10">RF</text><text x="4" y="42">GNSS</text><text x="4" y="92">BUS</text>
+            <text x="272" y="42">TS / SRC / FRAME</text>
+          </svg>
+        </article>
+
+        <article class="module module--correlate" data-module>
+          <div class="module-head micro"><span>LAYER 02</span><span>CORRELATE</span></div>
+          <h3>Residual drift stays visible</h3>
+          <p>Asynchronous clocks are aligned to a common epoch. The residual is published with the aligned value, not smoothed away.</p>
+          <svg class="diagram" viewBox="0 0 360 160" role="img" aria-label="Waveform showing aligned signal and residual drift band">
+            <path d="M0 80 H360" fill="none" stroke="#24272c" stroke-width="1"></path>
+            <path d="M0 52 H360 M0 108 H360" fill="none" stroke="#24272c" stroke-width="1"></path>
+            <path class="trace" d="M0 80 C40 30 72 122 112 72 S188 34 224 88 S300 42 360 70" fill="none" stroke="#F2EEE3" stroke-width="1.5"></path>
+            <path class="trace" d="M0 92 C44 48 76 132 116 84 S192 50 228 100 S304 56 360 82" fill="none" stroke="#E8A33D" stroke-width="1" stroke-dasharray="4 4"></path>
+            <text x="4" y="20">ALIGNED / UTC</text><text x="250" y="152">RESIDUAL +/- 0.8 MS</text>
+          </svg>
+          <p class="meta dim-text">Clock epoch: GPS week 2412. Sample window: 60 s. Reported residual is measured, not estimated.</p>
+        </article>
+
+        <article class="module module--ledger" data-module>
+          <div class="module-head micro"><span>LAYER 03</span><span>LEDGER</span></div>
+          <h3>Append-only record</h3>
+          <p>Every derived value names its inputs, transform and operator. Corrections are new entries; nothing is rewritten in place.</p>
+          <ul class="record-list micro">
+            <li><span>REC 00841</span><b>COMMITTED</b></li>
+            <li><span>REC 00842</span><b>COMMITTED</b></li>
+            <li><span>REC 00843 / DIFF</span><b>PENDING</b></li>
+          </ul>
+        </article>
+
+        <article class="module module--handoff" data-module>
+          <div class="module-head micro"><span>LAYER 04</span><span>HANDOFF</span></div>
+          <h3>Signed bundle</h3>
+          <p>Export carries frames, residuals, transforms and operator attestations under one SHA-256 manifest.</p>
+          <svg class="diagram" viewBox="0 0 360 96" role="img" aria-label="Bundle handoff with four indexed components and a checksum bracket">
+            <path class="trace" d="M8 14 H336 V82 H8" fill="none" stroke="#E8A33D" stroke-width="1"></path>
+            <path d="M8 34 H336 M8 54 H336" fill="none" stroke="#24272c" stroke-width="1"></path>
+            <circle cx="28" cy="34" r="3" fill="#C6C1B5"></circle>
+            <circle cx="28" cy="54" r="3" fill="#C6C1B5"></circle>
+            <text x="40" y="30">FRAMES / CSV</text>
+            <text x="40" y="50">RESIDUALS / JSON</text>
+            <text x="40" y="70">MANIFEST / SHA-256</text>
+          </svg>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="capabilities" aria-labelledby="envelope-title">
+    <div class="section-head shell">
+      <div class="index micro">02 / ENVELOPE</div>
+      <div>
+        <h2 id="envelope-title">Operating envelope</h2>
+        <p class="lede">Numbers below describe a reference deployment. Each is measured against the recorded stream, not inferred from a dashboard average.</p>
+      </div>
+    </div>
+    <div class="envelope shell">
+      <div class="envelope-grid">
+        <p class="envelope-note meta">Reference configuration: LEO vehicle, 16 active channels, 60-second correlation window. Ground-segment latency is reported separately from vehicle clock offset.</p>
+        <ol class="ledger">
+          <li><span class="idx micro">01</span><div><h3>Clock alignment</h3><p>GPS epoch with residual published per frame.</p></div><span class="unit">+/- 0.8 MS</span></li>
+          <li><span class="idx micro">02</span><div><h3>Frame latency</h3><p>Receipt to correlated record, 95th percentile.</p></div><span class="unit">120 MS</span></li>
+          <li><span class="idx micro">03</span><div><h3>Sources per vehicle</h3><p>Independent streams bound to one frame index.</p></div><span class="unit">64</span></li>
+          <li><span class="idx micro">04</span><div><h3>Retention</h3><p>Hot window plus cold archive with the same manifest.</p></div><span class="unit">400 D / 7 Y</span></li>
+          <li><span class="idx micro">05</span><div><h3>Access</h3><p>SSO with scoped operator and reviewer roles.</p></div><span class="unit">RBAC</span></li>
+          <li><span class="idx micro">06</span><div><h3>Verification</h3><p>Every bundle ships with an indexed checksum manifest.</p></div><span class="unit">SHA-256</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing" aria-labelledby="pricing-title">
+    <div class="section-head shell">
+      <div class="index micro">03 / CONFIG</div>
+      <div>
+        <h2 id="pricing-title">Configuration</h2>
+        <p class="lede">One legal entity, one telemetry structure, up to five named operators. The record stays yours if the subscription ends.</p>
+      </div>
+    </div>
+    <div class="configuration shell">
+      <div class="configuration-grid">
+        <div>
+          <div class="price-switch" role="group" aria-label="Billing period">
+            <button type="button" id="cycle-monthly" aria-pressed="true" data-cycle="monthly">Monthly</button>
+            <button type="button" id="cycle-annual" aria-pressed="false" data-cycle="annual">Annual</button>
+          </div>
+          <div class="price-line">
+            <output class="price-value" id="price-value" aria-live="polite">320</output>
+            <span class="price-unit meta" id="price-unit">USD / WORKSPACE / MONTH</span>
+          </div>
+          <p class="price-note meta" id="price-note">Billed monthly. Cancel at the end of the current window; the read-only archive remains accessible.</p>
+        </div>
+        <ul class="inclusions meta">
+          <li><span>Telemetry channels</span><b>16 active</b></li>
+          <li><span>Named operators</span><b>5</b></li>
+          <li><span>Bundle exports</span><b>Unlimited</b></li>
+          <li><span>Hot retention</span><b>400 days</b></li>
+          <li><span>Manifest format</span><b>SHA-256 / JSON</b></li>
+          <li><span>Command path to vehicle</span><b>None</b></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing" id="signal-close" aria-labelledby="closing-title">
+    <div class="signal-line shell">
+      <div>
+        <div class="micro signal-text">CLOSING SIGNAL / 04</div>
+        <h2 id="closing-title">Start from the record, not the dashboard.</h2>
+        <p class="lede">Request access and receive a reference bundle with the same structure a live workspace produces.</p>
+      </div>
+      <a class="action" href="#pricing">Review configuration <span aria-hidden="true">-&gt;</span></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="footer-grid shell micro">
+    <div><b>AETHER-OS</b><br>ORBITAL CONTROL LAYER<br>READ-ONLY BY DESIGN</div>
+    <div>BUILD 2026.11.27-A<br>UTC SYNC 14:22:06<br>STATUS NOMINAL</div>
+    <div>REFERENCE DEPLOYMENT<br>SIMULATED SOURCES<br>NO LIVE VEHICLE LINK</div>
+  </div>
+  <p class="footer-boundary micro">BOUNDARY: no flight authority, no maneuver commands, no allowability or assurance verdicts. Figures shown on this page are simulated reference data. Telemetry is recorded; interpretation and action remain with qualified operators.</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.3.8/dist/lenis.min.js" defer></script>
+<script>
+(function () {
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var viewport = document.getElementById("orbit-viewport");
+  var canvas = document.getElementById("orbit-canvas");
+  var sigil = document.querySelector(".orbit-sigil");
+  var pointer = { x: 0, y: 0 };
+  var frameId = 0;
+
+  if (viewport) {
+    viewport.addEventListener("pointermove", function (event) {
+      var rect = viewport.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+      pointer.y = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+    });
+    viewport.addEventListener("pointerleave", function () {
+      pointer.x = 0;
+      pointer.y = 0;
+    });
+  }
+
+  function updateReadout(time) {
+    var alt = document.getElementById("r-alt");
+    var vel = document.getElementById("r-vel");
+    var link = document.getElementById("r-link");
+    var phase = document.getElementById("r-phase");
+    if (!alt || !vel || !link || !phase) return;
+    alt.textContent = (412.8 + Math.sin(time * 0.0007) * 0.4).toFixed(1);
+    vel.textContent = (7661 + Math.cos(time * 0.0005) * 3).toLocaleString("en-US");
+    link.textContent = (-92.4 + Math.sin(time * 0.0011 + pointer.x) * 1.6).toFixed(1);
+    phase.textContent = ((118.6 + time * 0.004) % 360).toFixed(1);
+  }
+
+  function startCanvasFallback() {
+    if (!canvas || !canvas.getContext) return;
+    var context = canvas.getContext("2d");
+    if (!context) return;
+    viewport.classList.add("orbit-live");
+
+    function resize() {
+      var ratio = window.devicePixelRatio || 1;
+      var rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.floor(rect.width * ratio));
+      canvas.height = Math.max(1, Math.floor(rect.height * ratio));
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+
+    function draw(time) {
+      var rect = canvas.getBoundingClientRect();
+      var w = rect.width;
+      var h = rect.height;
+      var cx = w / 2 + pointer.x * 12;
+      var cy = h / 2 + pointer.y * 10;
+      context.clearRect(0, 0, w, h);
+      context.strokeStyle = "#24272c";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(0, cy);
+      context.lineTo(w, cy);
+      context.moveTo(cx, 0);
+      context.lineTo(cx, h);
+      context.stroke();
+      for (var ring = 0; ring < 3; ring++) {
+        context.strokeStyle = ring === 1 ? "#E8A33D" : "#24272c";
+        context.beginPath();
+        context.ellipse(cx, cy, Math.min(w, h) * (0.18 + ring * 0.11), Math.min(w, h) * (0.07 + ring * 0.045), -0.42, 0, Math.PI * 2);
+        context.stroke();
+      }
+      var spin = time * 0.0004;
+      context.strokeStyle = "#C6C1B5";
+      context.beginPath();
+      for (var i = 0; i <= 6; i++) {
+        var angle = spin + (i / 6) * Math.PI * 2;
+        var px = cx + Math.cos(angle) * Math.min(w, h) * 0.13;
+        var py = cy + Math.sin(angle) * Math.min(w, h) * 0.13;
+        if (i === 0) context.moveTo(px, py); else context.lineTo(px, py);
+      }
+      context.stroke();
+      context.fillStyle = "#E8A33D";
+      context.beginPath();
+      context.arc(cx + Math.cos(spin) * Math.min(w, h) * 0.29, cy + Math.sin(spin) * Math.min(w, h) * 0.12, 3, 0, Math.PI * 2);
+      context.fill();
+      updateReadout(time);
+      if (!reduce) frameId = requestAnimationFrame(draw);
+    }
+
+    resize();
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+    draw(0);
+  }
+
+  async function startOrbital() {
+    try {
+      var THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js");
+      if (!canvas) return startCanvasFallback();
+      var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+      var scene = new THREE.Scene();
+      var camera = new THREE.PerspectiveCamera(38, 4 / 3, 0.1, 100);
+      camera.position.set(0, 0, 5.4);
+
+      var body = new THREE.Group();
+      var shell = new THREE.LineSegments(
+        new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1, 1)),
+        new THREE.LineBasicMaterial({ color: 0xC6C1B5, transparent: true, opacity: 0.82 })
+      );
+      body.add(shell);
+      var core = new THREE.LineSegments(
+        new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(0.52, 0)),
+        new THREE.LineBasicMaterial({ color: 0xE8A33D, transparent: true, opacity: 0.9 })
+      );
+      body.add(core);
+      scene.add(body);
+
+      var rings = new THREE.Group();
+      for (var r = 0; r < 3; r++) {
+        var points = [];
+        for (var a = 0; a <= 160; a++) {
+          var t = (a / 160) * Math.PI * 2;
+          var radius = 1.55 + r * 0.34;
+          points.push(new THREE.Vector3(Math.cos(t) * radius, Math.sin(t) * radius * 0.32, Math.sin(t) * radius * 0.42));
+        }
+        var ring = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(points),
+          new THREE.LineBasicMaterial({ color: r === 1 ? 0xE8A33D : 0x24272c, transparent: true, opacity: r === 1 ? 0.95 : 0.8 })
+        );
+        ring.rotation.z = -0.42;
+        rings.add(ring);
+      }
+      scene.add(rings);
+
+      var starCoordinates = [];
+      for (var s = 0; s < 180; s++) {
+        var phi = Math.random() * Math.PI * 2;
+        var theta = Math.acos(2 * Math.random() - 1);
+        var radiusStar = 2.6 + Math.random() * 0.9;
+        starCoordinates.push(
+          Math.sin(theta) * Math.cos(phi) * radiusStar,
+          Math.sin(theta) * Math.sin(phi) * radiusStar,
+          Math.cos(theta) * radiusStar
+        );
+      }
+      var starGeometry = new THREE.BufferGeometry();
+      starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starCoordinates, 3));
+      scene.add(new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xF2EEE3, size: 0.022 })));
+
+      function size() {
+        var rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(rect.width, rect.height, false);
+        camera.aspect = rect.width / rect.height;
+        camera.updateProjectionMatrix();
+      }
+
+      function render(time) {
+        body.rotation.y = time * 0.00022 + pointer.x * 0.25;
+        body.rotation.x = pointer.y * 0.18;
+        rings.rotation.y = time * 0.00012;
+        camera.position.x += (pointer.x * 0.34 - camera.position.x) * 0.05;
+        camera.position.y += (-pointer.y * 0.26 - camera.position.y) * 0.05;
+        camera.lookAt(0, 0, 0);
+        renderer.render(scene, camera);
+        updateReadout(time);
+        if (!reduce && document.visibilityState !== "hidden") frameId = requestAnimationFrame(render);
+      }
+
+      size();
+      viewport.classList.add("orbit-live");
+      if (window.ResizeObserver) new ResizeObserver(size).observe(canvas);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible" && !reduce && !frameId) frameId = requestAnimationFrame(render);
+      });
+      render(0);
+    } catch (error) {
+      startCanvasFallback();
+    }
+  }
+
+  if (sigil) sigil.setAttribute("aria-hidden", "true");
+  startOrbital();
+
+  function bootMotion() {
+    var gsap = window.gsap;
+    var ScrollTrigger = window.ScrollTrigger;
+    var SplitText = window.SplitText;
+    var Lenis = window.Lenis;
+
+    if (gsap && ScrollTrigger) {
+      gsap.registerPlugin(ScrollTrigger);
+      ScrollTrigger.create({
+        trigger: ".field",
+        start: "top 85%",
+        once: true,
+        onEnter: function () {
+          document.querySelectorAll("[data-module]").forEach(function (module, index) {
+            window.setTimeout(function () { module.classList.add("seen"); }, index * 80);
+          });
+        }
+      });
+      ScrollTrigger.create({
+        trigger: "#pricing",
+        start: "top 80%",
+        once: true,
+        onEnter: function () { document.getElementById("pricing").classList.add("seen"); }
+      });
+    } else {
+      document.querySelectorAll("[data-module]").forEach(function (module) { module.classList.add("seen"); });
+    }
+
+    if (!reduce && gsap) {
+      gsap.from(".hero-copy > *", { y: 24, opacity: 0, duration: 0.6, stagger: 0.08, ease: "power2.out" });
+      if (SplitText) {
+        var title = document.getElementById("hero-title");
+        var split = SplitText.create ? SplitText.create(title, { type: "lines" }) : new SplitText(title, { type: "lines" });
+        gsap.from(split.lines, { y: 18, opacity: 0, duration: 0.7, stagger: 0.08, ease: "power2.out" });
+      }
+    }
+
+    if (Lenis && !reduce) {
+      var lenis = new Lenis({ duration: 1.1, smoothWheel: true });
+      function loop(time) { lenis.raf(time); requestAnimationFrame(loop); }
+      requestAnimationFrame(loop);
+    }
+
+    var monthly = document.getElementById("cycle-monthly");
+    var annual = document.getElementById("cycle-annual");
+    var valueNode = document.getElementById("price-value");
+    var unitNode = document.getElementById("price-unit");
+    var noteNode = document.getElementById("price-note");
+    if (!monthly || !annual || !valueNode) return;
+
+    function apply(cycle) {
+      monthly.setAttribute("aria-pressed", String(cycle === "monthly"));
+      annual.setAttribute("aria-pressed", String(cycle === "annual"));
+      var target = cycle === "monthly" ? 320 : 267;
+      if (gsap && !reduce) {
+        var state = { value: Number(valueNode.textContent.replace(/,/g, "")) || target };
+        gsap.to(state, {
+          value: target,
+          duration: 0.5,
+          ease: "power2.out",
+          onUpdate: function () { valueNode.textContent = Math.round(state.value).toLocaleString("en-US"); }
+        });
+      } else {
+        valueNode.textContent = target.toLocaleString("en-US");
+      }
+      unitNode.textContent = cycle === "monthly" ? "USD / WORKSPACE / MONTH" : "USD / WORKSPACE / MONTH, BILLED YEARLY";
+      noteNode.textContent = cycle === "monthly"
+        ? "Billed monthly. Cancel at the end of the current window; the read-only archive remains accessible."
+        : "USD 3,200 billed once per year. Founding-cohort terms are contracted per entity, not applied site-wide.";
+    }
+
+    monthly.addEventListener("click", function () { apply("monthly"); });
+    annual.addEventListener("click", function () { apply("annual"); });
+    apply("monthly");
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootMotion);
+  } else {
+    bootMotion();
+  }
+
+  window.addEventListener("beforeunload", function () {
+    if (frameId) cancelAnimationFrame(frameId);
+  });
+})();
+</script>
+</body>
+</html>

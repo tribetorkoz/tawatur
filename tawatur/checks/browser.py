@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 __all__ = [
@@ -45,6 +46,24 @@ def playwright_available() -> bool:
     except Exception:
         return False
     return True
+
+
+def _sync_playwright_factory():
+    """Resolve the Playwright entry point, with a seam for tests."""
+    override = globals().get("sync_playwright")
+    if override is not None:
+        return override
+    from playwright.sync_api import sync_playwright
+
+    return sync_playwright
+
+
+def _playwright_error_type() -> type[Exception]:
+    try:
+        from playwright.sync_api import Error as PlaywrightError
+    except Exception:
+        return Exception
+    return PlaywrightError
 
 
 @dataclass(frozen=True, slots=True)
@@ -371,3 +390,41 @@ class BrowserVerifier:
             page_errors=tuple(page_errors),
             viewport_styles=tuple(viewport_styles),
         )
+
+    def capture_screenshot(self, html_code: str, out_path: str | Path) -> str:
+        """Write a full-page screenshot for an external visual judgement.
+
+        This package never calls a VLM and never uploads the image.  When
+        Playwright is absent it degrades exactly as :meth:`measure` does.
+        """
+        if not playwright_available():
+            raise BrowserUnavailable(
+                "playwright is not installed; install tawatur[browser] and run "
+                "'playwright install chromium'"
+            )
+
+        target = Path(out_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        sync_playwright = _sync_playwright_factory()
+        error_type = _playwright_error_type()
+
+        try:
+            with sync_playwright() as pw:
+                launcher = getattr(pw, self.browser)
+                if not hasattr(launcher, "launch") and callable(launcher):
+                    launcher = launcher()
+                browser = launcher.launch(args=["--no-sandbox"])
+                try:
+                    page = browser.new_page()
+                    page.set_content(
+                        html_code, wait_until="load", timeout=self.timeout_ms
+                    )
+                    page.screenshot(
+                        str(target), full_page=True, timeout=self.timeout_ms
+                    )
+                finally:
+                    browser.close()
+        except error_type as exc:
+            raise BrowserUnavailable(f"headless browser failed: {exc}") from exc
+
+        return str(target)
