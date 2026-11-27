@@ -147,6 +147,15 @@ def test_unreachable_epsilon_is_a_configuration_error(controller, clean_html):
     assert "policy error" in rejected["a1"]
 
 
+def test_controller_epsilon_override_is_checked_for_reachability(controller, essence, clean_html):
+    """A controller-supplied epsilon must not hide behind a rho rejection."""
+    cand = _candidate(BurhanVerifier(), essence, clean_html)
+    assert cand.verify.max_achievable_rho < 0.99
+    feasible, rejected = controller.feasible_set(_state(essence, cand, epsilon=0.99))
+    assert feasible == ()
+    assert "policy error" in rejected["a1"]
+
+
 # ---------------------------------------------------------------------------
 # Objective: argmin J
 # ---------------------------------------------------------------------------

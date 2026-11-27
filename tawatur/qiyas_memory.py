@@ -37,8 +37,65 @@ __all__ = [
     "AestheticReference",
     "QiyasResult",
     "IsnadMemoryStore",
+    "VisualFingerprint",
+    "NoveltyState",
     "load_default_store",
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class VisualFingerprint:
+    """The three axes a user actually perceives as 'the same look again'.
+
+    A different reference id is not novelty: a new object rendered in the same
+    movement, temperature and type pairing is a repeat.  These axes are
+    deliberately coarse -- they are the memory of a *direction*, not of a
+    pixel.
+    """
+
+    movement: str
+    color_temperature: str
+    font_pairing: str
+    reference_id: str = ""
+
+    @classmethod
+    def from_reference(cls, ref: "AestheticReference") -> "VisualFingerprint":
+        return cls(
+            movement=ref.movement,
+            color_temperature=ref.color_temperature,
+            font_pairing=ref.font_pairing,
+            reference_id=ref.reference_id,
+        )
+
+    def shares_axis_with(self, other: "VisualFingerprint") -> bool:
+        return (
+            self.movement == other.movement
+            or self.color_temperature == other.color_temperature
+            or self.font_pairing == other.font_pairing
+        )
+
+
+@dataclass(slots=True)
+class NoveltyState:
+    """Cross-task memory: no visual axis may repeat consecutively."""
+
+    history: tuple[VisualFingerprint, ...] = ()
+
+    @property
+    def last(self) -> VisualFingerprint | None:
+        return self.history[-1] if self.history else None
+
+    def permits(self, candidate: VisualFingerprint) -> bool:
+        previous = self.last
+        return previous is None or not previous.shares_axis_with(candidate)
+
+    def record(self, candidate: VisualFingerprint) -> None:
+        if not self.permits(candidate):
+            raise ValueError(
+                "novelty violation: candidate repeats movement, colour temperature "
+                "or font pairing from the immediately previous fingerprint"
+            )
+        self.history = self.history + (candidate,)
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +120,9 @@ class AestheticReference:
     easing: str
     density: str
     rationale: str = ""
+    movement: str = ""
+    color_temperature: str = ""
+    font_pairing: str = ""
 
     @classmethod
     def from_dict(cls, raw: Mapping) -> "AestheticReference":
@@ -94,6 +154,9 @@ class AestheticReference:
             easing=str(raw["easing"]),
             density=str(raw["density"]),
             rationale=str(raw.get("rationale", "")),
+            movement=str(raw.get("movement", "")),
+            color_temperature=str(raw.get("color_temperature", "")),
+            font_pairing=str(raw.get("font_pairing", "")),
         )
 
     def to_tokens(self) -> DesignTokens:
@@ -210,6 +273,7 @@ class IsnadMemoryStore:
         *,
         threshold: float = 0.20,
         exclude: Iterable[str] = (),
+        novelty_state: NoveltyState | None = None,
     ) -> QiyasResult | None:
         """``E* = argmax Sim_cause(Illah(E_t), Illah(e))``.
 
@@ -218,7 +282,12 @@ class IsnadMemoryStore:
         rise above heuristic on analogical grounds.
         """
         excluded = set(exclude)
-        ranked = [(r, s) for r, s in self.rank(essence) if r.reference_id not in excluded]
+        ranked = [
+            (r, s)
+            for r, s in self.rank(essence)
+            if r.reference_id not in excluded
+            and (novelty_state is None or novelty_state.permits(VisualFingerprint.from_reference(r)))
+        ]
         if not ranked:
             return None
 
@@ -227,6 +296,8 @@ class IsnadMemoryStore:
             return None
 
         tokens, adaptations = self._adapt(best, essence)
+        if novelty_state is not None:
+            novelty_state.record(VisualFingerprint.from_reference(best))
         return QiyasResult(
             reference_id=best.reference_id,
             reference_name=best.name,
@@ -244,6 +315,7 @@ class IsnadMemoryStore:
         k: int = 3,
         *,
         threshold: float = 0.0,
+        novelty_state: NoveltyState | None = None,
     ) -> list[QiyasResult]:
         """Pick ``k`` mutually distant analogies.
 
@@ -258,11 +330,19 @@ class IsnadMemoryStore:
 
         candidates = self.rank(essence)
         chosen: list[tuple[AestheticReference, float]] = []
+        chosen_fingerprints: list[VisualFingerprint] = []
 
-        first = next((c for c in candidates if c[1] >= threshold), None)
+        def available(ref: AestheticReference) -> bool:
+            fp = VisualFingerprint.from_reference(ref)
+            if novelty_state is not None and not novelty_state.permits(fp):
+                return False
+            return not any(fp.shares_axis_with(old) for old in chosen_fingerprints)
+
+        first = next((c for c in candidates if c[1] >= threshold and available(c[0])), None)
         if first is None:
             return []
         chosen.append(first)
+        chosen_fingerprints.append(VisualFingerprint.from_reference(first[0]))
 
         while len(chosen) < k:
             best_pick: tuple[AestheticReference, float] | None = None
@@ -270,7 +350,7 @@ class IsnadMemoryStore:
             for ref, score in candidates:
                 if any(ref.reference_id == c[0].reference_id for c in chosen):
                     continue
-                if score < threshold:
+                if score < threshold or not available(ref):
                     continue
                 distance = min(
                     1.0
@@ -287,6 +367,7 @@ class IsnadMemoryStore:
             if best_pick is None:
                 break
             chosen.append(best_pick)
+            chosen_fingerprints.append(VisualFingerprint.from_reference(best_pick[0]))
 
         results: list[QiyasResult] = []
         for ref, score in chosen:

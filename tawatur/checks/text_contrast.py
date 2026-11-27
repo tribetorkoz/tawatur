@@ -33,6 +33,15 @@ _DEFAULT_FONT_PX = 16.0
 #: Selectors whose background is the document canvas.
 _ROOT_SELECTORS = (":root", "html", "body", "*")
 
+#: Elements whose ``color`` feeds a stroke/fill, not readable text.  Their
+#: contrast is a non-text (3:1) question, so they must not fail the 4.5:1 text
+#: invariant merely because a designer used ``currentColor`` for a mark.
+_GRAPHIC_TAGS = frozenset(
+    "svg path circle ellipse line polyline polygon rect g defs symbol use canvas".split()
+)
+_COMBINATOR_RE = re.compile(r"[\s>+~]")
+_SIMPLE_TAG_RE = re.compile(r"^([a-zA-Z][\w:-]*)")
+
 
 @dataclass(frozen=True, slots=True)
 class ContrastPair:
@@ -117,6 +126,29 @@ def _font_weight(rule: Rule) -> int:
         return 400
 
 
+def _compound_matches(compound: str, el: Element) -> bool:
+    """The narrow selector matching needed to tell text from a graphic mark."""
+    tag = _SIMPLE_TAG_RE.match(compound)
+    if tag and tag.group(1).lower() != el.tag:
+        return False
+    for cls in re.findall(r"\.([A-Za-z_][\w-]*)", compound):
+        if cls not in el.classes:
+            return False
+    ident = re.search(r"#([A-Za-z_][\w-]*)", compound)
+    if ident and el.attrs.get("id") != ident.group(1):
+        return False
+    return True
+
+
+def _rule_targets_only_graphics(rule: Rule, elements: Sequence[Element]) -> bool:
+    """True when a rule's ``color`` can only paint SVG/canvas geometry."""
+    compound = _COMBINATOR_RE.split(rule.selector.strip())[-1]
+    if not compound or compound in _ROOT_SELECTORS or compound == "*":
+        return False
+    matched = [el for el in elements if _compound_matches(compound, el)]
+    return bool(matched) and all(el.tag in _GRAPHIC_TAGS for el in matched)
+
+
 def analyse_contrast(
     sheet: Stylesheet,
     elements: Sequence[Element],
@@ -167,7 +199,7 @@ def analyse_contrast(
         if len(pairs) >= limit:
             break
         color_value = rule.get("color")
-        if not color_value:
+        if not color_value or _rule_targets_only_graphics(rule, elements):
             continue
         own_bg = _rule_background(rule, sheet)
         if own_bg:
@@ -187,6 +219,8 @@ def analyse_contrast(
     for el in elements:
         if len(pairs) >= limit:
             break
+        if el.tag in _GRAPHIC_TAGS:
+            continue
         style = el.inline_style
         if not style:
             continue

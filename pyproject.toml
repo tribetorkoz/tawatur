@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tawatur"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cognitive middleware layer that governs LLM-generated UI with a graded epistemic lattice"
 readme = "README.md"
 requires-python = ">=3.10"

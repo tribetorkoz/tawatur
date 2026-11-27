@@ -35,7 +35,13 @@ from .generator import (
 )
 from .lattice import Claim, Grade, compute_lfp_grade
 from .llm_adapter import BaseLLMAdapter
-from .qiyas_memory import IsnadMemoryStore, QiyasResult, load_default_store
+from .qiyas_memory import (
+    IsnadMemoryStore,
+    NoveltyState,
+    QiyasResult,
+    VisualFingerprint,
+    load_default_store,
+)
 from .types import Accidents, Essence
 from .verifier import BurhanVerifier
 
@@ -183,6 +189,7 @@ class TawaturEngine:
         self.controller = controller or MujahidUIController(self.verifier)
         self.decomposer = decomposer or EssenceAccidentDecomposer(adapter)
         self.generator = generator or self._default_generator()
+        self.novelty = NoveltyState()
 
     # ------------------------------------------------------------------
     def _default_generator(self) -> BaseGenerator:
@@ -197,12 +204,19 @@ class TawaturEngine:
         accidents = decomposition.accidents
 
         directions = self.store.orthogonal_directions(
-            essence, k=max(self.config.n_candidates, 1), threshold=0.0
+            essence,
+            k=max(self.config.n_candidates, 1),
+            threshold=0.0,
+            novelty_state=self.novelty,
         )
         if not directions:
             raise RuntimeError("the qiyas memory produced no direction for this essence")
 
         primary = directions[0] if directions[0].similarity >= self.config.analogy_threshold else None
+        if primary is not None:
+            self.novelty.record(
+                VisualFingerprint.from_reference(self.store.get(primary.reference_id))
+            )
 
         candidates, used = self._generate_candidates(
             essence, accidents, directions[: self.config.n_candidates]

@@ -35,7 +35,13 @@ from .checks.browser import (
 from .checks.contrast import contrast_ratio, level_for
 from .checks.css import Element, Stylesheet, extract_elements, parse_stylesheet
 from .checks.layout import MOBILE_VIEWPORT_PX, LayoutAnalysis, analyse_layout
-from .checks.slop import SlopAnalysis, analyse_slop
+from .checks.slop import (
+    CRAFT_CHECKS,
+    CraftAnalysis,
+    SlopAnalysis,
+    analyse_craft,
+    analyse_slop,
+)
 from .checks.text_contrast import ContrastAnalysis, analyse_contrast
 from .findings import Finding, FindingSet, Severity
 from .lattice import Grade
@@ -51,6 +57,8 @@ from .types import Accidents, Essence, Stakes, stakes_policy
 
 __all__ = [
     "Invariant",
+    "SafetyVerdict",
+    "CraftVerdict",
     "VerifyResult",
     "BurhanVerifier",
     "DEFAULT_DELTA",
@@ -128,6 +136,47 @@ class Invariant:
 
 
 @dataclass(frozen=True, slots=True)
+class SafetyVerdict:
+    """The mathematical half of the gate: can this artifact be trusted?"""
+
+    passed: bool
+    hard_failures: tuple[Invariant, ...] = ()
+    reasons: tuple[str, ...] = ()
+
+    def summary(self) -> str:
+        state = "PASS" if self.passed else "FAIL"
+        return f"safety     : {state} ({len(self.hard_failures)} hard failure(s))"
+
+
+@dataclass(frozen=True, slots=True)
+class CraftVerdict:
+    """The deliberate half of the gate: was this artifact actually made?"""
+
+    passed: bool
+    checks: Mapping[str, bool]
+    missing: tuple[str, ...]
+    score: float
+    libraries: tuple[str, ...]
+    findings: FindingSet
+
+    @classmethod
+    def from_analysis(cls, analysis: CraftAnalysis) -> "CraftVerdict":
+        return cls(
+            passed=analysis.passed,
+            checks=dict(analysis.checks),
+            missing=analysis.missing,
+            score=analysis.score,
+            libraries=analysis.libraries,
+            findings=analysis.findings,
+        )
+
+    def summary(self) -> str:
+        state = "PASS" if self.passed else "FAIL"
+        detail = "all craft signals present" if self.passed else ", ".join(self.missing)
+        return f"craft      : {state} ({detail})"
+
+
+@dataclass(frozen=True, slots=True)
 class VerifyResult:
     """The verdict.  Iterable as ``(rho_lcb, is_catastrophic, grade)``."""
 
@@ -143,6 +192,8 @@ class VerifyResult:
     slop_score: float
     assertions_passed: int
     assertions_total: int
+    safety: SafetyVerdict
+    craft: CraftVerdict
     epsilon: float = 0.0
     max_achievable_rho: float = 0.0
     epsilon_reachable: bool = True
@@ -174,6 +225,8 @@ class VerifyResult:
     def summary(self) -> str:
         lines = [
             f"grade      : {self.grade.symbol}  ({self.grade.label})",
+            self.safety.summary(),
+            self.craft.summary(),
             f"rho_lcb    : {self.rho_lcb:.4f}   (point {self.rho_point:.4f})",
             f"assertions : {self.assertions_passed}/{self.assertions_total} passed",
             f"catastrophe: {'YES' if self.is_catastrophic else 'no'}",
@@ -262,6 +315,9 @@ class BurhanVerifier:
             sheet=sheet,
             elements=elements,
             essence=essence,
+        )
+        craft = CraftVerdict.from_analysis(
+            analyse_craft(ui_code, sheet=sheet, elements=elements, slop=slop)
         )
         layout = analyse_layout(ui_code, sheet=sheet)
         a11y = analyse_a11y(ui_code, elements=elements, sheet=sheet)
@@ -365,7 +421,32 @@ class BurhanVerifier:
         else:
             rho_lcb = beta_binomial_lower(rho_point * total, total, alpha)
 
-        # -- grade ----------------------------------------------------------
+        # -- safety and craft are two separate judgements -------------------
+        hard_failures = tuple(i for i in invariants if not i.passed and i.required)
+        safety_reasons = list(catastrophe_reasons)
+        safety_reasons.extend(
+            f"required invariant failed: {i.check_id} ({i.label})" for i in hard_failures
+        )
+        if rho_lcb < policy.epsilon and not is_catastrophic:
+            safety_reasons.append(
+                f"rho_lcb {rho_lcb:.3f} < epsilon {policy.epsilon:.2f} "
+                f"for {essence.stakes.label} stakes"
+            )
+        external_unproven = external_css and not browser_primary
+        if external_unproven:
+            safety_reasons.append(EXTERNAL_CSS_NOTE)
+        safety = SafetyVerdict(
+            passed=(
+                not is_catastrophic
+                and not hard_failures
+                and rho_lcb >= policy.epsilon
+                and not external_unproven
+            ),
+            hard_failures=hard_failures,
+            reasons=tuple(safety_reasons),
+        )
+
+        # -- grade: Y requires BOTH gates ----------------------------------
         grade, grade_rationale = self._grade(
             essence=essence,
             is_catastrophic=is_catastrophic,
@@ -373,9 +454,14 @@ class BurhanVerifier:
             total=total,
             policy=policy,
         )
-        if external_css and not browser_primary and grade is Grade.Y:
+        if not safety.passed and grade is Grade.Y:
             grade = Grade.Z
-            grade_rationale.append(EXTERNAL_CSS_NOTE)
+            grade_rationale.append("safety gate failed; Y requires proven safety")
+        if not craft.passed and grade is Grade.Y:
+            grade = Grade.Z
+            grade_rationale.append(
+                "craft gate failed: missing " + ", ".join(craft.missing)
+            )
 
         metrics = self._metrics(
             sheet=sheet,
@@ -420,6 +506,8 @@ class BurhanVerifier:
             slop_score=slop.score,
             assertions_passed=sum(1 for _, passed, _ in assertions if passed),
             assertions_total=total,
+            safety=safety,
+            craft=craft,
             epsilon=policy.epsilon,
             max_achievable_rho=round(ceiling, 6),
             epsilon_reachable=reachable,

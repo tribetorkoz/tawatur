@@ -4,12 +4,12 @@
 
 `tawatur` is a deterministic-probabilistic **cognitive middleware layer** for UI code. It sits above any base LLM and governs its output through the Al-Mujtahid mathematical control equation.
 
-It is **not** a prompt wrapper. No system message is asked to "please avoid bad design." The judgement happens in code: a lattice grade, a statistical safety bound, an anti-slop catalogue, an evidence store, an objective function, and a fallback gate.
+It is **not** a prompt wrapper. No system message is asked to "please avoid bad design." The judgement happens in code: a lattice grade, a statistical safety bound, an anti-slop catalogue, an evidence store, an objective function, a fallback gate, and (since **v0.2.0**, the v2 craft release) a separate **craft** gate. `Y` requires both Safety and Craft to pass.
 
 The two claims it exists to prove:
 
 1. The canonical AI-slop artifact (violet gradient + Inter + centred glass card + three-card grid) is graded `BOT`, marked catastrophic, and **never selected**.
-2. A design derived from a non-web reference and rendered from its tokens is graded `Y`, **selected**, and still verifies when produced by the full run and the CLI.
+2. A design derived from a non-web reference, rendered from its tokens, and carrying real craft signals is graded `Y`, **selected**, and still verifies when produced by the full run and the CLI.
 
 ---
 
@@ -62,7 +62,7 @@ prompt
   -> decompose     essence | accidents        (abstractor.py)
   -> qiyas         non-web reference -> tokens (qiyas_memory.py)
   -> generate      one artifact per direction  (generator.py)
-  -> verify        grade, rho_lcb, Cat(a)      (verifier.py)
+  -> verify        safety + craft, rho_lcb, Cat(a) (verifier.py)
   -> decide        select | explore | fallback | ask (controller.py)
   -> report        human-readable ledger       (engine.py / cli.py)
 ```
@@ -92,7 +92,12 @@ The controller **never relaxes a constraint** to make `F` non-empty. An empty `F
 BOT < QY < Z < Y
 ```
 
-`Y` is the only deliverable grade. `compute_lfp_grade()` evaluates claims by least fixed point; `check_mutawatir()` checks whether a claim chain is recursively sound.
+`Y` is the only deliverable grade. `compute_lfp_grade()` evaluates claims by least fixed point; `check_mutawatir()` checks whether a claim chain is recursively sound. The verifier now reports two independent verdicts:
+
+- `result.safety` — contrast, layout, semantics, tap targets, catastrophe, and runtime proof when CSS is external.
+- `result.craft` — custom graphic, kinetic motion, typographic hierarchy, and zero generic repetition.
+
+A safe but generic artifact gets `Z`, not `Y`. External CSS browser proof repairs Safety only; it never repairs Craft. Craft failures downgrade `Y` to `Z`; safety catastrophes still reach `BOT`.
 
 ### Safety bound
 
@@ -103,7 +108,22 @@ BOT < QY < Z < Y
 
 Structural proof counts as `Y`, which is why the offline core still works.
 
-`epsilon` is stakes-dependent: LOW 0.55, MEDIUM 0.70, HIGH 0.82, CRITICAL 0.90. At `n=35`, the maximum achievable LCB is 0.918, so an unreachable policy is reported as a **configuration error**, not blamed on the design.
+`epsilon` is stakes-dependent: LOW 0.55, MEDIUM 0.70, HIGH 0.82, CRITICAL 0.90. At `n=35`, the maximum achievable LCB is 0.918, so an unreachable policy is reported as a **configuration error**, not blamed on the design—even if the artifact was also downgraded for craft.
+
+### System 2 Deep Craft
+
+A page can be mathematically safe and still be generic. `analyse_craft()` requires all four of:
+
+1. **Custom graphic** — inline SVG, interactive Canvas, or generated geometry.
+2. **Kinetic motion** — meaningful motion with a `prefers-reduced-motion` guard.
+3. **Typographic hierarchy** — a modular scale plus a dramatic `clamp()` display size.
+4. **Zero generic repetition** — no `Lorem ipsum`, card trio, or repeated filler classes.
+
+The 2026 stack (GSAP 3.13+ with `ScrollTrigger`/`SplitText`/`MorphSVG`/`DrawSVG`, Lenis, Anime.js, Culori or `oklch()`, Three.js/WebGL or Canvas, CSS Grid/Subgrid) is recognized by `detect_craft_libraries()` but never credited on its own. Asymmetric architecture, overlapping editorial layers, deliberate negative space, and domain-real content are expected in the delivered artifact.
+
+### Novelty memory
+
+Each reference carries a `VisualFingerprint` on three axes: **movement**, **color temperature**, and **font pairing**. Passing a `NoveltyState` to `find_cross_domain_analogy()` or `orthogonal_directions()` prevents any axis from repeating consecutively. The built-in `isnad.json` holds 12 radically different directions, including Swiss Bauhaus, Cybernetic HUD / Dark Telemetry, Editorial Brutalism, Tactile Braun Hardware, Japanese Wabi-Sabi Paper, Kinetic Glassmorphism, Art Deco Geometric, and Organic Biomorphic.
 
 ---
 
@@ -113,14 +133,15 @@ Structural proof counts as `Y`, which is why the offline core still works.
 |---|---|
 | `tawatur/lattice.py` | `Grade`, `compute_lfp_grade()`, `check_mutawatir()` |
 | `tawatur/abstractor.py` | `EssenceAccidentDecomposer.decompose(prompt) -> (Essence, Accidents)` |
-| `tawatur/qiyas_memory.py` | `IsnadMemoryStore`, `find_cross_domain_analogy(essence) -> DesignTokens | None` |
-| `tawatur/verifier.py` | `BurhanVerifier.verify(ui_code, essence) -> VerifyResult(rho_lcb, is_catastrophic, grade)` |
+| `tawatur/qiyas_memory.py` | `IsnadMemoryStore`, `VisualFingerprint`, `NoveltyState`, novelty-aware `find_cross_domain_analogy(essence, novelty_state=...)` |
+| `tawatur/checks/slop.py` | `analyse_craft(source)`, `detect_craft_libraries(source)`, `CRAFT_CHECKS` |
+| `tawatur/verifier.py` | `BurhanVerifier.verify(ui_code, essence) -> VerifyResult(safety, craft, rho_lcb, is_catastrophic, grade)` |
 | `tawatur/controller.py` | `MujtahidUIController.decide(state) -> Decision`, `compute_evoi()`, `safe_fallback()` |
 | `tawatur/llm_adapter.py` | `BaseLLMAdapter` ABC + Scripted / OpenAI / Anthropic adapters |
 | `tawatur/engine.py` | `TawaturEngine.run()` and `.evaluate()` |
 | `tawatur/cli.py` | `python -m tawatur --prompt "..."` |
 
-`VerifyResult` is iterable: `rho_lcb, is_catastrophic, grade = verifier.verify(...)`.
+`VerifyResult` is still iterable as `rho_lcb, is_catastrophic, grade = verifier.verify(...)`, and now also exposes `.safety`, `.craft`, `safety.passed`, `craft.passed`, and `craft.missing`. The CLI `--json` output includes the same two verdict objects.
 
 ---
 
@@ -130,7 +151,7 @@ Structural proof counts as `Y`, which is why the offline core still works.
 python -m pytest
 ```
 
-Current result: **216 passed**. The suite includes the two integration proofs in `tests/test_integration.py`:
+Current result: **273 passed**. The suite includes the two integration proofs in `tests/test_integration.py`, the v2 gates in `tests/test_deep_craft.py` / `tests/test_novelty.py`, and the release-hardening checks in `tests/test_release_hardening.py`:
 
 - `test_slop_artifact_is_bot_and_catastrophic`
 - `test_engine_never_selects_slop_even_when_it_is_free`
@@ -149,9 +170,3 @@ Run a single file with `python -m pytest tests/test_verifier.py`.
 - Customer prompts and generated code are not used to train any model.
 
 See `docs/2026-11-26-tawatur-design.md` for the reasoning behind the constants and gates.
-
----
-
-## License
-
-MIT. See `LICENSE`.

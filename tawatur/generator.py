@@ -166,6 +166,7 @@ def _render_page(essence: Essence, tokens: DesignTokens, direction_label: str | 
     --rule: {rule};
     --measure: 62rem;
     --gutter: {gap}px;
+    --type-step: {max(scale, 1.25):g};
   }}
   *, *::before, *::after {{ box-sizing: border-box; }}
   html {{ background: var(--paper); }}
@@ -201,12 +202,30 @@ def _render_page(essence: Essence, tokens: DesignTokens, direction_label: str | 
   h1 {{
     margin: 0;
     font-family: {tokens.display_font.stack};
-    font-size: {sizes[3]}rem;
+    font-size: clamp(2.1rem, 7vw, 5.4rem);
     line-height: 1.08;
     letter-spacing: -0.015em;
     font-weight: 600;
     overflow-wrap: break-word;
     max-width: 22ch;
+  }}
+  .rule-mark {{
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: {steps[min(2, len(steps) - 1)]}px;
+    color: var(--accent);
+  }}
+  .rule-mark path {{
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-dasharray: 72;
+    animation: trace 900ms ease-out both;
+  }}
+  @keyframes trace {{
+    from {{ stroke-dashoffset: 72; }}
+    to {{ stroke-dashoffset: 0; }}
   }}
   .lede {{
     margin: 0;
@@ -286,6 +305,9 @@ def _render_page(essence: Essence, tokens: DesignTokens, direction_label: str | 
       <p class="eyebrow">{domain} &middot; {label}</p>
       <h1>{title}</h1>
       <p class="lede">Prepared for {audience}. Tone: {tone}.</p>
+      <svg class="rule-mark" viewBox="0 0 72 18" role="img" aria-label="A measured rule resolving into one line">
+        <path d="M1 15 L18 3 L34 15 L50 3 L71 9" />
+      </svg>
     </header>
     <main class="ledger">
       <section aria-labelledby="requirements">

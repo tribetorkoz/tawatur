@@ -221,19 +221,27 @@ class MujahidUIController:
                 rejected[cand.action_id] = f"Cat(a) and not safe-by-construction -- {reasons}"
                 continue
 
-            if cand.grade < policy.min_grade:
-                rejected[cand.action_id] = (
-                    f"grade {cand.grade.symbol} < g_min {policy.min_grade.symbol} "
-                    f"for {policy.stakes.label} stakes"
-                )
-                continue
-
-            if not cand.verify.epsilon_reachable:
+            # Diagnose an impossible policy before blaming the artifact.  The
+            # controller may override epsilon, so reachability must be checked
+            # against the *active* policy, not only the verifier's default.
+            # With too few assertions even a perfect design cannot clear it.
+            policy_unreachable = (
+                not cand.verify.epsilon_reachable
+                or policy.epsilon > cand.verify.max_achievable_rho
+            )
+            if policy_unreachable:
                 rejected[cand.action_id] = (
                     f"policy error: epsilon {policy.epsilon:.2f} is unreachable at "
                     f"{cand.verify.assertions_total} assertion(s) (ceiling "
                     f"{cand.verify.max_achievable_rho:.3f}); this is a configuration "
                     "problem, not a design defect"
+                )
+                continue
+
+            if cand.grade < policy.min_grade:
+                rejected[cand.action_id] = (
+                    f"grade {cand.grade.symbol} < g_min {policy.min_grade.symbol} "
+                    f"for {policy.stakes.label} stakes"
                 )
                 continue
 

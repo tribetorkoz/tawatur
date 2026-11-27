@@ -15,10 +15,12 @@ slop score; crossing :data:`SLOP_CATASTROPHE_THRESHOLD` is ``Cat(a)``.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Iterable, Mapping, Sequence
 
 from ..catalogue import (
+    BASELINE_ACCIDENTS,
     BANNED_FONTS,
     BANNED_HUE_RANGES,
     SLOP_CATASTROPHE_THRESHOLD,
@@ -29,7 +31,24 @@ from ..types import Accidents, Essence
 from .contrast import hex_to_rgb, parse_color, rgb_to_hsl
 from .css import Element, Rule, Stylesheet, extract_elements, parse_stylesheet, strip_comments
 
-__all__ = ["SlopAnalysis", "analyse_slop", "SLOP_CATASTROPHE_THRESHOLD"]
+__all__ = [
+    "SlopAnalysis",
+    "analyse_slop",
+    "SLOP_CATASTROPHE_THRESHOLD",
+    "CraftAnalysis",
+    "analyse_craft",
+    "detect_craft_libraries",
+    "CRAFT_CHECKS",
+]
+
+#: The four non-negotiable craft signals. A safe page can still be generic;
+#: ``Grade.Y`` is reserved for pages that satisfy every one of these.
+CRAFT_CHECKS: tuple[str, ...] = (
+    "custom_graphic",
+    "kinetic_motion",
+    "typographic_hierarchy",
+    "no_generic_repetition",
+)
 
 _GRADIENT_RE = re.compile(r"(?:linear|radial|conic)-gradient\s*\(", re.IGNORECASE)
 _FONT_FAMILY_RE = re.compile(r"font-family\s*:\s*([^;{}]+)", re.IGNORECASE)
@@ -62,6 +81,34 @@ class SlopAnalysis:
             for f in self.findings.findings
             if f.check_id.removeprefix("slop-") not in self.exempted_ids
         )
+
+
+@dataclass(frozen=True, slots=True)
+class CraftAnalysis:
+    """A separate judgement from safety: was this artifact deliberately made?"""
+
+    checks: Mapping[str, bool]
+    score: float
+    passed: bool
+    missing: tuple[str, ...]
+    libraries: tuple[str, ...]
+    findings: FindingSet
+
+    def summary(self) -> str:
+        lines = [
+            f"craft      : {'PASS' if self.passed else 'FAIL'} "
+            f"({self.score:.2f}, {len(self.missing)} missing)",
+            "craft signals:",
+        ]
+        lines.extend(
+            f"  - [{'x' if self.checks[name] else ' '}] {name}"
+            for name in CRAFT_CHECKS
+        )
+        if self.libraries:
+            lines.append("libraries  : " + ", ".join(self.libraries))
+        if self.missing:
+            lines.append("missing    : " + ", ".join(self.missing))
+        return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -401,12 +448,41 @@ def _check_shadow_spam(sheet: Stylesheet) -> list[Finding]:
     ]
 
 
+_HTML_COMMENT_RE = re.compile(r"<!--[\s\S]*?-->")
+
+
+def _active_source(source: str) -> str:
+    """Return only what a browser would parse: no HTML or CSS comments.
+
+    A commented-out ``@media`` block documents an intention; it does not
+    disable animation.  Both gates must read the active source.
+    """
+    return strip_comments(_HTML_COMMENT_RE.sub("", source))
+
+
+def _has_declared_motion(sheet: Stylesheet) -> bool:
+    """True only for real animation/transition values, not the guard's ``none``."""
+
+    def meaningful(values: Sequence[str]) -> bool:
+        return any(
+            value.strip() and value.strip().lower().split()[0] != "none"
+            for value in values
+        )
+
+    return meaningful(sheet.all_values("animation")) or meaningful(
+        sheet.all_values("transition")
+    )
+
+
 def _check_reduced_motion(html: str, sheet: Stylesheet) -> list[Finding]:
-    has_motion = bool(sheet.all_values("transition") or sheet.all_values("animation"))
+    has_motion = _has_declared_motion(sheet)
     # The feature name alone is not a guard: `prefers-reduced-motion:
     # no-preference` contains the same substring and means the opposite.
+    # Nor is a guard inside a comment something a browser will honour.
     has_guard = bool(
-        re.search(r"prefers-reduced-motion\s*:\s*reduce", html, re.IGNORECASE)
+        re.search(
+            r"prefers-reduced-motion\s*:\s*reduce", _active_source(html), re.IGNORECASE
+        )
     )
     if has_motion and not has_guard:
         return [
@@ -501,6 +577,177 @@ def _check_palette_discipline(sheet: Stylesheet) -> list[Finding]:
             check_class="heuristic",
         )
     ]
+
+
+# ---------------------------------------------------------------------------
+# Deep craft: a second gate after safety
+# ---------------------------------------------------------------------------
+
+_LIBRARY_PATTERNS: Mapping[str, str] = {
+    "gsap": r"(?<![\w])gsap(?:[./@-]|['\"]|\b)",
+    "scrolltrigger": r"\bscrolltrigger\b",
+    "splittest": r"\bsplittext\b",
+    "morphsvg": r"\bmorphsvg(?:plugin)?\b|\bmorphsvg(?:plugin)?",
+    "drawsvg": r"\bdrawsvg(?:plugin)?\b|\bdrawsvg(?:plugin)?",
+    "lenis": r"\blenis\b",
+    "animejs": r"\banime(?:js|@|\.es\.js|\.min\.js)\b",
+    "oklch": r"\boklch\s*\(",
+    "three": r"\bthree(?:@|\.js|\.min\.js)\b|\bTHREE\.",
+    "culori": r"\bculori\b",
+    "canvas": r"<canvas\b",
+    "webgl": r"\bwebgl\b",
+    "clamp": r"\bclamp\s*\(",
+    "modular_scale": r"--(?:type-step|tw-type-scale)\s*:\s*1\.(?:25|333|414|5)\b",
+    "grid_subgrid": r"\bsubgrid\b",
+}
+
+_CUSTOM_GRAPHIC_RE = re.compile(
+    r"<svg\b[^>]*>[\s\S]*?</svg>|<svg\b[^>]*/>|<canvas\b[^>]*>[\s\S]*?</canvas>",
+    re.IGNORECASE,
+)
+_CLAMP_RE = re.compile(
+    r"clamp\s*\(\s*([\d.]+)(rem|em|px)\s*,\s*[^,]+,\s*([\d.]+)(rem|em|px)\s*\)",
+    re.IGNORECASE,
+)
+_MODULAR_SCALE_RE = re.compile(
+    r"--(?:type-step|tw-type-scale)\s*:\s*1\.(?:25|333|414|5)\b", re.IGNORECASE
+)
+_GENERIC_CLASS_RE = re.compile(r"\b(card|feature|tile|panel|box)\b", re.IGNORECASE)
+
+# Importing a library is not motion.  These are calls that actually drive a
+# frame loop or a tween; a bare ``gsap.min.js`` script tag must not satisfy the
+# kinetic gate.
+_ACTIVE_MOTION_RE = re.compile(
+    r"\bgsap\s*\.\s*(?:to|from|fromTo|timeline)\s*\("
+    r"|\bScrollTrigger\s*\.\s*create\s*\("
+    r"|\bnew\s+ScrollTrigger\s*\("
+    r"|\bnew\s+Lenis\s*\("
+    r"|\banime\s*(?:\s*\.\s*timeline)?\s*\("
+    r"|\brequestAnimationFrame\s*\("
+    r"|\.animate\s*\(",
+    re.IGNORECASE,
+)
+
+
+def detect_craft_libraries(source: str) -> tuple[str, ...]:
+    """Recognise a deliberate 2026 motion/colour stack without rewarding it.
+
+    A CDN script is not proof of craft -- it is proof that the artifact is
+    using a tool.  We still need the custom graphic, the hierarchy, and the
+    absence of generic repetition below.  But a page that *does* use GSAP,
+    Lenis, ``oklch()`` and a generative canvas should be read as such, not
+    mistaken for an unstyled document with a few external links.
+    """
+    found = {
+        name
+        for name, pattern in _LIBRARY_PATTERNS.items()
+        if re.search(pattern, source, re.IGNORECASE)
+    }
+    return tuple(sorted(found))
+
+
+def _has_custom_graphic(source: str) -> bool:
+    return bool(_CUSTOM_GRAPHIC_RE.search(source))
+
+
+def _has_kinetic_motion(
+    source: str, sheet: Stylesheet, libraries: Sequence[str]
+) -> bool:
+    active = _active_source(source)
+    has_guard = bool(
+        re.search(
+            r"prefers-reduced-motion\s*:\s*reduce", active, re.IGNORECASE
+        )
+    )
+    if not has_guard:
+        return False
+    # A CDN reference only says a tool is available.  Credit motion when the
+    # page actually calls it, or when the stylesheet itself animates.
+    has_library_motion = bool(_ACTIVE_MOTION_RE.search(active))
+    has_css_motion = _has_declared_motion(sheet) or bool(
+        re.search(r"@keyframes\b", sheet.raw, re.IGNORECASE)
+    )
+    return has_library_motion or has_css_motion
+
+
+def _has_typographic_hierarchy(source: str, sheet: Stylesheet) -> bool:
+    css = f"{sheet.raw}\n{source}"
+    modular = bool(_MODULAR_SCALE_RE.search(css))
+    dramatic = False
+    for low, low_unit, high, high_unit in _CLAMP_RE.findall(css):
+        if low_unit.lower() != high_unit.lower():
+            continue
+        lo = float(low)
+        hi = float(high)
+        if hi >= 3.5 and hi - lo >= 2.0:
+            dramatic = True
+            break
+    return modular and dramatic
+
+
+def _has_no_generic_repetition(
+    source: str, elements: Sequence[Element], slop: SlopAnalysis | None
+) -> bool:
+    if re.search(r"\blorem\s+ipsum\b", source, re.IGNORECASE):
+        return False
+    if slop is not None and "card-trio" in slop.triggered_ids:
+        return False
+
+    counts: Counter[str] = Counter()
+    for element in elements:
+        for cls in element.classes:
+            if _GENERIC_CLASS_RE.search(cls):
+                counts[cls] += 1
+    return not any(count >= 3 for count in counts.values())
+
+
+def analyse_craft(
+    source: str,
+    *,
+    sheet: Stylesheet | None = None,
+    elements: Sequence[Element] | None = None,
+    slop: SlopAnalysis | None = None,
+) -> CraftAnalysis:
+    """Judge whether an artifact was *made*, not merely found safe."""
+    sheet = sheet or parse_stylesheet(source)
+    elements = tuple(elements) if elements is not None else extract_elements(source)
+    slop = slop or analyse_slop(
+        source, accidents=BASELINE_ACCIDENTS, sheet=sheet, elements=elements
+    )
+    libraries = detect_craft_libraries(source)
+
+    checks = {
+        "custom_graphic": _has_custom_graphic(source),
+        "kinetic_motion": _has_kinetic_motion(source, sheet, libraries),
+        "typographic_hierarchy": _has_typographic_hierarchy(source, sheet),
+        "no_generic_repetition": _has_no_generic_repetition(source, elements, slop),
+    }
+    missing = tuple(name for name in CRAFT_CHECKS if not checks[name])
+    score = round(sum(1 for ok in checks.values() if ok) / len(CRAFT_CHECKS), 4)
+    findings = FindingSet(
+        tuple(
+            Finding(
+                check_id=f"craft-{name}",
+                label=f"craft signal: {name}",
+                severity="info" if checks[name] else "warn",
+                detail=(
+                    "present"
+                    if checks[name]
+                    else "missing -- safety alone does not make an artifact good"
+                ),
+                check_class="heuristic",
+            )
+            for name in CRAFT_CHECKS
+        )
+    )
+    return CraftAnalysis(
+        checks=checks,
+        score=score,
+        passed=all(checks.values()),
+        missing=missing,
+        libraries=libraries,
+        findings=findings,
+    )
 
 
 # ---------------------------------------------------------------------------

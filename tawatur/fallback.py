@@ -36,9 +36,10 @@ def build_minimal_ui(
 ) -> str:
     """Emit the safe-by-construction fallback document.
 
-    Structure only.  No absolute positioning, no fixed widths, no animation,
-    no icon fonts, no external assets.  The result verifies as ``Y`` on the
-    static backend by construction rather than by luck.
+    Structure only.  No absolute positioning, no fixed widths, no icon fonts,
+    no external assets.  One inline mark and one bounded motion prove craft
+    without adding risk; the reduced-motion guard removes the motion for
+    people who ask for it.  The result verifies as ``Y`` by construction.
     """
     title = escape(essence.statement[:120])
     domain = escape(essence.target_domain)
@@ -73,6 +74,7 @@ def build_minimal_ui(
     --muted: {MINIMAL_PALETTE["muted"]};
     --rule: {MINIMAL_PALETTE["rule"]};
     --measure: 34rem;
+    --type-step: 1.333;
   }}
   *, *::before, *::after {{ box-sizing: border-box; }}
   html {{ background: var(--paper); }}
@@ -92,12 +94,30 @@ def build_minimal_ui(
   }}
   h1 {{
     font-family: {display_font};
-    font-size: 1.75rem;
-    line-height: 1.2;
+    font-size: clamp(2.1rem, 7vw, 4.8rem);
+    line-height: 1.1;
     font-weight: 600;
     margin: 0 0 0.5rem;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.03em;
     overflow-wrap: break-word;
+  }}
+  .mark {{
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 0 1.5rem;
+    color: var(--ink);
+  }}
+  .mark path {{
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1;
+    stroke-dasharray: 48;
+    animation: trace 800ms ease-out both;
+  }}
+  @keyframes trace {{
+    from {{ stroke-dashoffset: 48; }}
+    to {{ stroke-dashoffset: 0; }}
   }}
   .domain {{
     color: var(--muted);
@@ -129,7 +149,6 @@ def build_minimal_ui(
   }}
   @media (min-width: 40em) {{
     body {{ padding: 4rem 2rem 6rem; }}
-    h1 {{ font-size: 2.25rem; }}
   }}
   @media (prefers-reduced-motion: reduce) {{
     * {{ animation: none !important; transition: none !important; }}
@@ -140,6 +159,9 @@ def build_minimal_ui(
   <main>
     <h1>{title}</h1>
     <p class="domain">{domain}</p>
+    <svg class="mark" viewBox="0 0 48 12" role="img" aria-label="One measured line">
+      <path d="M1 9 L12 3 L24 9 L36 3 L47 6" />
+    </svg>
     <hr>
     <ul>
 {items}
